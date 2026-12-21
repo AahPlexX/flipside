@@ -47,3 +47,19 @@ Vitest covers pure DSP/state: LUFS, peaks, history, WAV writer, A/B mixer state 
 - Day-1 spike: confirm Base UI pinned-release exports (Slider, Toolbar, Progress, NumberField, Meter, Toast names).
 - Confirm `upload-pages-artifact` / `deploy-pages` current majors when writing the workflow.
 - Repo LICENSE is MIT; LGPL posture for the encoder chunk per D4.
+
+## Owner amendment (2026-12-21, Luccas)
+
+Owner decisions recorded after the freeze; they amend ADR-0001 without reopening the voted items.
+
+### D9. Motion components — Lightswind UI is the default motion library
+Animated and micro-interaction elements use **Lightswind UI** copy-in source components (shadcn-style ownership: the source lives in this repo and is ours to change). Constraints:
+- **Free set only** — no Pro components and no paid API keys (standing owner rule: no spending on this work).
+- Every motion component must honor `prefers-reduced-motion`.
+- Heavy 3D/WebGL pieces are excluded from the core editor unless separately approved by the owner.
+- Bundle impact of any motion component is checked at the build gates.
+- Waveform, meters, and spectrum remain hand-built canvas; no motion library touches them.
+(Facilitator had recommended Viberdy; the owner chose Lightswind. Recorded as an owner override.)
+
+### D10. Documentation freshness — docs land in the same commit as the work
+Internal documentation must never go stale. `HANDOFF.md` (the living handoff), `TODO.md`, `CHANGELOG.md`, and any other affected internal documents are updated **in the same commit** as the work they describe. No commit may leave internal documentation describing a state the repo is no longer in. The documents are the portable record of the project: any provider or agent continuing the work must be able to resume seamlessly from `HANDOFF.md`, `TODO.md`, `CHANGELOG.md`, and this ADR alone, at any point.

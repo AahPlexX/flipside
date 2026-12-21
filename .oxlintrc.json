@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "jsx-a11y"],
+  "rules": {
+    "import/no-cycle": "deny"
+  },
+  "overrides": [
+    {
+      "files": ["src/engine/**/*.ts", "src/engine/**/*.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "deny",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "message": "src/engine is framework-free: do not import React from the audio engine."
+              },
+              {
+                "name": "react-dom",
+                "message": "src/engine is framework-free: do not import React DOM from the audio engine."
+              }
+            ],
+            "patterns": ["react/*", "react-dom/*"]
+          }
+        ]
+      }
+    }
+  ]
+}

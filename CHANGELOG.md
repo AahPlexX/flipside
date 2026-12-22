@@ -9,6 +9,23 @@ change itself (ADR D10). Format follows
 
 ### Added
 
+- Phase 3 Round 1 — engine contracts and load pipeline (author: Claude;
+  reviewed by ChatGPT and Fable): `src/engine/types.ts` (ChainSpec with
+  all 10 stages and `CHAIN_STAGE_ORDER` with the limiter last, EditOp,
+  transport/A-B/ABX state, EngineSnapshot), `src/engine/context.ts` (lazy
+  AudioContext singleton), `src/engine/decode.ts` (never-throwing
+  `decodeAudioFile`, `formatFileInfo`), `src/engine/analysis/peaks.ts`
+  (strided min/max peaks with WeakMap cache), `src/engine/engine.ts`
+  (keyed engine store, `loadFile` with superseded-load discard),
+  `src/hooks/useKeyedStore.ts`, and the load panel
+  (`src/features/load/LoadPanel.tsx`) with picker + drag-and-drop.
+  Unit tests for decode, peaks, and the engine load flow (29 total).
+- Token push route (pending): a flipside-only fine-grained GitHub token
+  connected via the `custom.github-flipside` connector on 2026-12-21.
+  Read access verified; the first write failed with GitHub 403 "Resource
+  not accessible by personal access token" and no commit landed, so repo
+  pushes still use the GitHub App connector / web upload until a corrected
+  token is re-saved and a token push verifies by read-back.
 - Living project documents: `HANDOFF.md` (resume-from-here handoff),
   `TODO.md` (phase checklist), and this changelog.
 - ADR owner amendments in `docs/ARCHITECTURE.md`: D9 (Lightswind UI as the

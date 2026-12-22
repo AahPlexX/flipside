@@ -30,10 +30,29 @@ file manifest. Check items off as they land on `main` with gates green.
 - [x] Base UI export spike (all 17 components confirmed in pinned release)
 - [x] All gates green locally (install/lint/typecheck/test/build)
 - [ ] Verify first GitHub Actions deploy run + live URL serves the shell
+      (blocked: GitHub Actions is not yet enabled on the repo — the
+      "Enable Actions" button fails from automated browsers and awaits
+      the owner's own click)
+- [ ] Token push route live (blocked: first token write failed 2026-12-21
+      with GitHub 403 "Resource not accessible by personal access token";
+      read access verified, no commit landed. Re-save a corrected
+      flipside-only token, then verify a push by read-back)
 
 ## Phase 3 — Implementation rounds (port the prototype)
 
-- [ ] Load & decode (file picker, drag-and-drop, `decodeAudioData`)
+- [x] **R1** — Engine contracts (`types.ts`), AudioContext singleton,
+      load & decode (file picker, drag-and-drop, `decodeAudioData`),
+      peaks (`analysis/peaks.ts`), load panel UI
+- [ ] R1 follow-ups:
+  - [ ] Store `batch()` — add only if a round demonstrates multi-key
+        updates causing visible intermediate renders (trigger condition,
+        not speculative)
+  - [ ] Peaks: exact min/max pyramid in R2 (R1 keeps the prototype's
+        strided sampling; the miss is pinned in tests)
+  - [ ] `sourceSampleRate` header sniff (R1 leaves it `null` — decoders
+        resample to the context rate)
+  - [ ] File-size cap decision for load (none in R1)
+  - [ ] Decoded-size warning in the R2 UI (deferred from R1)
 - [ ] Waveform rendering, selection, zoom
 - [ ] Transport (play/pause/stop, seek, loop) on a single clock
 - [ ] A/B engine — Edited | Original toggle + hold, 12 ms crossfade,

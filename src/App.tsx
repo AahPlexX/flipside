@@ -1,5 +1,7 @@
 import { ArrowLeftRight } from 'lucide-react';
 
+import LoadPanel from './features/load/LoadPanel';
+
 export default function App() {
   return (
     <div className="min-h-dvh bg-surface text-fg">
@@ -67,6 +69,10 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <div className="mt-6">
+          <LoadPanel />
+        </div>
       </main>
     </div>
   );

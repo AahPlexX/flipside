@@ -5,7 +5,9 @@ work it describes (see ADR D10 in `docs/ARCHITECTURE.md`). Any agent or provider
 picking up this project should be able to resume from this file, `TODO.md`,
 `CHANGELOG.md`, and `docs/ARCHITECTURE.md` alone.
 
-Last updated: 2026-12-21 (Phase 2 scaffold complete; Phase 3 not started).
+Last updated: 2026-12-21 (Phase 3 Round 1 landed — engine contracts,
+load/decode, peaks, load panel; token push route connected but
+write-blocked — see below).
 
 ## What Flipside is
 
@@ -21,8 +23,16 @@ branch). No auth, no payments, fully client-side.
 
 ## Current state
 
-**Phase 2 (scaffold) is complete.** Phases: 0 Intake ✅, 1 Architecture ✅,
-2 Scaffold ✅, 3 Implementation rounds ⬜, 4 Hardening ⬜.
+**Phase 3 is in progress: Round 1 (engine contracts + load/decode +
+peaks) is complete.** Phases: 0 Intake ✅, 1 Architecture ✅, 2 Scaffold ✅,
+3 Implementation rounds 🔶 (R1 of 6 done), 4 Hardening ⬜.
+
+**Round 1 record.** Author: Claude. Reviewers: ChatGPT — approve with
+changes (FileInfo field renames, `LoadState` shape: `error` absent unless
+phase is `'error'`); Fable — conditional sign-off (its workflow-path catch
+was fixed separately, outside this commit). Facilitator rulings: peaks keep
+the prototype's strided sampling and (ch0+ch1)/2 mix, with the exact min/max
+pyramid scheduled for R2; the decoded-size warning is deferred to the R2 UI.
 
 ### Stack (frozen — see `docs/ARCHITECTURE.md`, ADR-0001)
 
@@ -58,24 +68,49 @@ verified by decode-back.
   `src/App.tsx` (clean shell only — no features yet), `src/index.css`
   (Tailwind v4 `@theme` semantic tokens)
 - Engine seed: `src/engine/store.ts` (keyed observable store) + unit tests
+- Engine R1: `src/engine/types.ts` (ChainSpec with 10 stages,
+  `CHAIN_STAGE_ORDER` limiter last, EditOp, transport/A-B/ABX state,
+  EngineSnapshot), `src/engine/context.ts` (lazy AudioContext singleton),
+  `src/engine/decode.ts` (`decodeAudioFile` — never throws; `formatFileInfo`
+  lives here), `src/engine/analysis/peaks.ts` (strided min/max peaks,
+  WeakMap cache), `src/engine/engine.ts` (`engineStore`, `loadFile` with a
+  Symbol generation token so superseded loads are discarded; buffers held
+  as module state outside the snapshot)
+- UI R1: `src/hooks/useKeyedStore.ts` (`useSyncExternalStore` over one store
+  key) and `src/features/load/LoadPanel.tsx` (picker + drag-and-drop,
+  window-level drop prevention, file summary / error display), mounted in
+  `src/App.tsx`
 - CI/CD: `.github/workflows/ci.yml` and `.github/workflows/deploy.yml`
   (landed via web upload — the GitHub connector cannot write workflow files)
 - Public: `favicon.svg`, `robots.txt`, `site.webmanifest`,
   `public/icons/icon-192.png`, `public/icons/icon-512.png` (via web upload)
 - Docs: `docs/ARCHITECTURE.md` (frozen ADR), `docs/THIRD_PARTY.md` (stub),
-  `README.md`, and this file + `TODO.md` + `CHANGELOG.md`
+  `README.md`, and this file + `TODO.md` + `CHANGELOG.md` (the living docs
+  landed in commit `e96b1b3`)
+- Push route (pending): a flipside-only fine-grained GitHub token is
+  connected via the `custom.github-flipside` connector. Read access was
+  verified on 2026-12-21, but the first write through the token helper
+  (`gh_flipside.py`) failed that day: GitHub returned 403 "Resource not
+  accessible by personal access token" on the first blob upload, and no
+  commit landed (`main` stayed at `e96b1b3`). Do not treat the token route
+  as live until a corrected token is re-saved and a push verifies by
+  read-back. Until then, pushes use the GitHub App connector (text files)
+  or web upload (binaries, `.github/workflows/`).
 
 ### Gate status
 
-All gates green locally at scaffold completion (2026-12-21):
+All gates green locally at Round 1 completion (2026-12-21):
 `pnpm install --frozen-lockfile` ✅ · `pnpm lint` ✅ (0 warnings/errors) ·
-`pnpm typecheck` ✅ · `pnpm test` ✅ (3/3) · `pnpm build` ✅ (dist asset paths
-verified under `/flipside/`). Base UI spike passed: all 17 required components
+`pnpm typecheck` ✅ · `pnpm test` ✅ (29/29, 4 files: store, decode, peaks,
+engine) · `pnpm build` ✅. Base UI spike passed: all 17 required components
 exist in the pinned `@base-ui/react` 1.10.0.
 
 **In progress:** GitHub Actions enablement / first deploy verification — the
-workflows are on `main`; confirm the deploy run succeeds and the live URL
-serves the shell. Until that is confirmed, do not treat the site as deployed.
+workflows are on `main`, but GitHub Actions is still **not enabled** on the
+repo: the "Enable Actions on this repository" button fails from automated
+browsers (404) and awaits the owner's own click. The first deploy
+verification remains open; until it succeeds and the live URL serves the
+shell, do not treat the site as deployed.
 
 ## How to continue
 

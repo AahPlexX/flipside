@@ -11,9 +11,17 @@ import type { FileInfo, LoadError } from './types';
 /**
  * Anything that can decode compressed audio to an AudioBuffer. An
  * `AudioContext` satisfies this structurally; tests substitute a fake.
+ *
+ * Both calling conventions are supported: modern browsers return a promise,
+ * while legacy WebKit (`webkitAudioContext`, which `context.ts` falls back
+ * to) only invokes the callbacks and returns nothing.
  */
 export type AudioDecoder = {
-  decodeAudioData: (data: ArrayBuffer) => Promise<AudioBuffer>;
+  decodeAudioData: (
+    data: ArrayBuffer,
+    onSuccess?: (buffer: AudioBuffer) => void,
+    onError?: (error: DOMException) => void,
+  ) => Promise<AudioBuffer>;
 };
 
 export type DecodeResult =
@@ -26,6 +34,23 @@ function failure(message: string): DecodeResult {
 
 function describeError(err: unknown): string {
   return err instanceof Error ? err.message : 'unknown error';
+}
+
+/**
+ * Runs the decoder through both conventions at once. Whichever settles
+ * first wins; the second settlement of a promise is a no-op, so a browser
+ * that both calls back and returns a promise is harmless.
+ */
+function runDecoder(
+  decoder: AudioDecoder,
+  data: ArrayBuffer,
+): Promise<AudioBuffer> {
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    const pending: unknown = decoder.decodeAudioData(data, resolve, reject);
+    if (pending instanceof Promise) {
+      pending.then(resolve, reject);
+    }
+  });
 }
 
 /**
@@ -62,12 +87,12 @@ export async function decodeAudioFile(
 
   let buffer: AudioBuffer;
   try {
-    buffer = await decoder.decodeAudioData(data);
+    buffer = await runDecoder(decoder, data);
   } catch (err) {
     return failure(`Could not decode that file: ${describeError(err)}`);
   }
 
-  if (buffer.length === 0 || buffer.numberOfChannels === 0) {
+  if (!buffer || buffer.length === 0 || buffer.numberOfChannels === 0) {
     return failure('Could not decode that file: it contains no audio.');
   }
 

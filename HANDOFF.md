@@ -5,9 +5,9 @@ work it describes (see ADR D10 in `docs/ARCHITECTURE.md`). Any agent or provider
 picking up this project should be able to resume from this file, `TODO.md`,
 `CHANGELOG.md`, and `docs/ARCHITECTURE.md` alone.
 
-Last updated: 2026-12-21 (Phase 3 Round 1 landed — engine contracts,
-load/decode, peaks, load panel; token push route connected but
-write-blocked — see below).
+Last updated: 2026-12-22 (Fable's solo repository audit applied on top of
+Phase 3 Round 1 — decode callback fix, load panel accessibility, docs
+brought back in line; token push route still write-blocked — see below).
 
 ## What Flipside is
 
@@ -34,6 +34,25 @@ was fixed separately, outside this commit). Facilitator rulings: peaks keep
 the prototype's strided sampling and (ch0+ch1)/2 mix, with the exact min/max
 pyramid scheduled for R2; the decoded-size warning is deferred to the R2 UI.
 
+**Repository audit record (2026-12-22).** Auditor: Fable (solo, at the
+owner's request), against `main` at `6ec6829`. Applied in this commit:
+`decodeAudioFile` no longer throws for callback-only decoders (both the
+promise and callback conventions of `decodeAudioData` are handled, and a
+missing buffer is a decode failure); load panel accessibility fixes
+(accessible name from visible text, hidden file input, `<output>` summary +
+separate `role="alert"`, failed load no longer hides the still-open file's
+summary, non-colour drag cue); reduced-motion, safe-area, and focus-ring
+styles; production source maps (D4); the guarded `vite:preloadError`
+reload handler (D8); the `CHAIN_STAGE_ORDER` / default-limiter test;
+Dependabot for GitHub Actions; the social image pointed at an asset that
+exists; the third-party fork link corrected; README/HANDOFF/TODO/CHANGELOG
+brought back in line with the repo. **Not applied** — these need council or
+owner decisions and are listed under "Audit follow-ups" in `TODO.md`:
+contract tightening in `types.ts` (discriminated `LoadState`, literal
+limiter), peaks cache bounds, store listener error isolation,
+component-library lint enforcement, workflow action version bumps, and an
+ADR open-items addendum.
+
 ### Stack (frozen — see `docs/ARCHITECTURE.md`, ADR-0001)
 
 - pnpm 10.15.0 (pinned via `packageManager`), committed `pnpm-lock.yaml`
@@ -42,10 +61,17 @@ pyramid scheduled for R2; the decoded-size warning is deferred to the R2 UI.
   in `src/components/ui/`; motion components: **Lightswind UI** (D9)
 - State: hand-rolled keyed observable stores + `useSyncExternalStore` (no
   state library); framework-free `src/engine/` (React imports banned by lint)
-- MP3 encoding: `@breezystack/lamejs` 1.2.7, worker-only lazy chunk (D4)
+- MP3 encoding: `@breezystack/lamejs` 1.2.7, worker-only lazy chunk (D4);
+  the dependency is installed but **not yet imported by any source file** —
+  the export worker arrives in the Phase 3 export round
 - Lint: oxlint (`pnpm lint` = `oxlint --deny-warnings`); tests: Vitest
 - Routing: tiny custom hash router for overlay routes only (D5); dark-only
   theme at launch with semantic tokens (D6)
+
+**Current deviation:** `src/components/ui/` does not exist yet, and
+`lucide-react` is imported directly by `src/App.tsx` and
+`src/features/load/LoadPanel.tsx` (recorded as an audit follow-up in
+`TODO.md`).
 
 ### Frozen decisions (summary — full text in `docs/ARCHITECTURE.md`)
 
@@ -62,26 +88,32 @@ verified by decode-back.
 
 ### What's in the repo now
 
-- Config: `package.json`, `pnpm-lock.yaml`, `vite.config.ts`, `tsconfig*.json`,
+- Config: `package.json`, `pnpm-lock.yaml`, `vite.config.ts` (base
+  `/flipside/`, ES module workers, production source maps), `tsconfig*.json`,
   `.oxlintrc.json`, `.gitignore`
-- App shell: `index.html` (SEO/OG meta, `/flipside/` base), `src/main.tsx`,
-  `src/App.tsx` (clean shell only — no features yet), `src/index.css`
-  (Tailwind v4 `@theme` semantic tokens)
+- App shell: `index.html` (SEO/OG meta, `/flipside/` base), `src/main.tsx`
+  (root render + guarded `vite:preloadError` reload), `src/App.tsx` (shell
+  with the load panel mounted), `src/index.css` (Tailwind v4 `@theme`
+  semantic tokens, focus ring, reduced-motion, safe-area padding)
 - Engine seed: `src/engine/store.ts` (keyed observable store) + unit tests
 - Engine R1: `src/engine/types.ts` (ChainSpec with 10 stages,
   `CHAIN_STAGE_ORDER` limiter last, EditOp, transport/A-B/ABX state,
   EngineSnapshot), `src/engine/context.ts` (lazy AudioContext singleton),
-  `src/engine/decode.ts` (`decodeAudioFile` — never throws; `formatFileInfo`
-  lives here), `src/engine/analysis/peaks.ts` (strided min/max peaks,
-  WeakMap cache), `src/engine/engine.ts` (`engineStore`, `loadFile` with a
-  Symbol generation token so superseded loads are discarded; buffers held
-  as module state outside the snapshot)
+  `src/engine/decode.ts` (`decodeAudioFile` — never throws, handles both
+  promise and callback decoders; `formatFileInfo` lives here),
+  `src/engine/analysis/peaks.ts` (strided min/max peaks, WeakMap cache),
+  `src/engine/engine.ts` (`engineStore`, `loadFile` with a Symbol generation
+  token so superseded loads are discarded; buffers held as module state
+  outside the snapshot)
+- Engine tests: `src/engine/__tests__/` — store, decode, peaks, engine,
+  types
 - UI R1: `src/hooks/useKeyedStore.ts` (`useSyncExternalStore` over one store
   key) and `src/features/load/LoadPanel.tsx` (picker + drag-and-drop,
   window-level drop prevention, file summary / error display), mounted in
   `src/App.tsx`
 - CI/CD: `.github/workflows/ci.yml` and `.github/workflows/deploy.yml`
-  (landed via web upload — the GitHub connector cannot write workflow files)
+  (landed via web upload — the GitHub connector cannot write workflow files),
+  `.github/dependabot.yml` (weekly GitHub Actions updates)
 - Public: `favicon.svg`, `robots.txt`, `site.webmanifest`,
   `public/icons/icon-192.png`, `public/icons/icon-512.png` (via web upload)
 - Docs: `docs/ARCHITECTURE.md` (frozen ADR), `docs/THIRD_PARTY.md` (stub),
@@ -99,18 +131,23 @@ verified by decode-back.
 
 ### Gate status
 
-All gates green locally at Round 1 completion (2026-12-21):
-`pnpm install --frozen-lockfile` ✅ · `pnpm lint` ✅ (0 warnings/errors) ·
-`pnpm typecheck` ✅ · `pnpm test` ✅ (29/29, 4 files: store, decode, peaks,
-engine) · `pnpm build` ✅. Base UI spike passed: all 17 required components
-exist in the pinned `@base-ui/react` 1.10.0.
+All gates green locally for the audit commit (2026-12-22):
+`pnpm install --frozen-lockfile` ✅ (lockfile unchanged) · `pnpm lint` ✅
+(0 warnings/errors) · `pnpm typecheck` ✅ · `pnpm test` ✅ (34/34, 5 files:
+store, decode, peaks, engine, types) · `pnpm build` ✅. Base UI spike
+passed: all 17 required components exist in the pinned `@base-ui/react`
+1.10.0.
 
-**In progress:** GitHub Actions enablement / first deploy verification — the
-workflows are on `main`, but GitHub Actions is still **not enabled** on the
-repo: the "Enable Actions on this repository" button fails from automated
-browsers (404) and awaits the owner's own click. The first deploy
-verification remains open; until it succeeds and the live URL serves the
-shell, do not treat the site as deployed.
+### Deployment
+
+**Live.** GitHub Actions is enabled, and "Deploy to GitHub Pages" succeeded
+for `0080c65` (run 1) and `6ec6829` (run 2);
+https://aahplexx.github.io/flipside/ returns the built shell with hashed
+assets under `/flipside/assets/` (checked 2026-12-22 by HTTP fetch — a
+real-browser render check is still worth doing after each deploy).
+`ci.yml` runs only on pull requests and manual dispatch, so it has not run
+yet; every push so far went straight to `main`, where `deploy.yml` runs the
+same gates.
 
 ## How to continue
 
@@ -139,14 +176,20 @@ shell, do not treat the site as deployed.
 Port every feature of the single-file prototype, in rounds, per `TODO.md`:
 load/decode → waveform + selection → transport → A/B engine → effect chain →
 presets → buffer edits + undo/redo → meters/spectrum → export (MP3/WAV) →
-null self-test → overlay routes (help/shortcuts/about). Exit criteria: every
-prototype feature working, manifest clean, gates green, Pages deploy verified,
-written sign-off from all three council members.
+null self-test → overlay routes (help/shortcuts/about). **Before Round 2
+starts, settle the contract items under "Audit follow-ups" in `TODO.md`** —
+R2's waveform builds directly on `LoadState`, the peaks cache key, and the
+transport position semantics. Exit criteria: every prototype feature
+working, manifest clean, gates green, Pages deploy verified, written
+sign-off from all three council members.
 
 ### Known open items
 
-- `public/og-image.png` (1200×630 social image) is still owed — `index.html`
-  and the manifest already reference it.
+- `public/og-image.png` (1200×630 social image) is still owed —
+  `index.html` uses `icons/icon-512.png` with a summary card until then.
 - `docs/THIRD_PARTY.md` is a stub: full LGPL-3.0 text/attribution review for
   `@breezystack/lamejs` is owed before production release.
 - Playwright e2e arrives in Phase 4 (D7).
+- The ADR's "Open items" are stale (the Base UI spike is done; the Pages
+  action majors were not confirmed at write time). The ADR is frozen, so
+  closing them needs an owner-approved addendum.

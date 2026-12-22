@@ -9,6 +9,17 @@ change itself (ADR D10). Format follows
 
 ### Added
 
+- Repository audit (Fable, solo, 2026-12-22) — applied changes:
+  `src/engine/__tests__/types.test.ts` pinning `CHAIN_STAGE_ORDER` (limiter
+  last, every stage exactly once) and the default limiter (enabled,
+  −1 dB ceiling); two decode tests for callback-only decoders;
+  `.github/dependabot.yml` (weekly GitHub Actions updates); guarded
+  `vite:preloadError` reload handler in `src/main.tsx` (ADR D8 — reloads
+  only when no file is loaded, at most once per 10 s); production source
+  maps in `vite.config.ts` (ADR D4); `prefers-reduced-motion` support,
+  safe-area padding, and a visible focus ring in `src/index.css`;
+  description, license, homepage, repository, and engines fields in
+  `package.json`.
 - Phase 3 Round 1 — engine contracts and load pipeline (author: Claude;
   reviewed by ChatGPT and Fable): `src/engine/types.ts` (ChainSpec with
   all 10 stages and `CHAIN_STAGE_ORDER` with the limiter last, EditOp,
@@ -31,6 +42,48 @@ change itself (ADR D10). Format follows
 - ADR owner amendments in `docs/ARCHITECTURE.md`: D9 (Lightswind UI as the
   default motion library) and D10 (documentation freshness — internal docs
   are updated in the same commit as the work they describe).
+
+### Changed
+
+- Load panel accessibility (audit, 2026-12-22): the drop zone's accessible
+  name now comes from its visible text (WCAG 2.5.3); the file input is
+  `hidden` instead of a focusable sr-only control; the file summary is an
+  `<output>` and errors are a separate `role="alert"` (no longer nested
+  inside an `aria-live` region); a failed load no longer hides the summary
+  of the file that is still open; the drag state no longer flickers over
+  child elements and has a non-colour cue (solid border); the "Phase 3 ·
+  Round 1" dev label was removed from the panel.
+- App shell copy reflects the current state (file loading and decoding
+  work today); the A/B legend is a labelled `<fieldset>` group instead of
+  an `aria-label` on a plain `<div>`, and "Local only" no longer uses the
+  danger colour.
+- `index.html`: the social image points at the existing 512 px icon with
+  a summary card until the real 1200×630 image exists; added
+  `color-scheme` meta, `apple-touch-icon`, social image alt text, and a
+  `<noscript>` message.
+- `README.md`, `HANDOFF.md`, and `TODO.md` brought back in line with the
+  repository (Phase 3 status, GitHub Actions enabled, deploy verified) —
+  they still described Actions as not enabled, which was already untrue
+  when Round 1 landed.
+
+### Fixed
+
+- `decodeAudioFile` could throw — leaving the load state stuck on
+  `loading` — when the decoder used only the callback form of
+  `decodeAudioData` and returned no promise (the legacy WebKit path that
+  `context.ts` falls back to). Both conventions are now handled, and a
+  missing buffer is reported as a decode failure.
+- `src/index.css`: the font stack used the non-existent keyword
+  `ui-sans-system`; corrected to `ui-sans-serif`.
+- `public/robots.txt`: removed a `Sitemap:` line that pointed at the HTML
+  page rather than a sitemap.
+- `docs/THIRD_PARTY.md`: the lamejs fork link pointed at a repository that
+  does not exist; corrected to the fork named in the package's npm
+  metadata.
+- The workflow files were first uploaded as directories
+  (`.github/workflows/ci.yml/ci.yml`, `.github/workflows/deploy.yml/deploy.yml`)
+  and were not discovered by GitHub; they now sit directly under
+  `.github/workflows/` (deploy.yml in commit `0080c65`).
 
 ## [0.1.0] - 2026-12-21
 

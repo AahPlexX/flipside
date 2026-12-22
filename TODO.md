@@ -29,10 +29,9 @@ file manifest. Check items off as they land on `main` with gates green.
 - [x] Living docs: `HANDOFF.md`, `TODO.md`, `CHANGELOG.md`
 - [x] Base UI export spike (all 17 components confirmed in pinned release)
 - [x] All gates green locally (install/lint/typecheck/test/build)
-- [ ] Verify first GitHub Actions deploy run + live URL serves the shell
-      (blocked: GitHub Actions is not yet enabled on the repo — the
-      "Enable Actions" button fails from automated browsers and awaits
-      the owner's own click)
+- [x] First GitHub Actions deploy verified + live URL serves the shell —
+      Actions enabled; deploy runs 1 (`0080c65`) and 2 (`6ec6829`)
+      succeeded, confirmed by the 2026-12-22 repository audit
 - [ ] Token push route live (blocked: first token write failed 2026-12-21
       with GitHub 403 "Resource not accessible by personal access token";
       read access verified, no commit landed. Re-save a corrected
@@ -53,6 +52,27 @@ file manifest. Check items off as they land on `main` with gates green.
         resample to the context rate)
   - [ ] File-size cap decision for load (none in R1)
   - [ ] Decoded-size warning in the R2 UI (deferred from R1)
+- [ ] Audit follow-ups (2026-12-22 — council decisions needed before the
+      round that touches each):
+  - [ ] Contracts: make `LoadState` a discriminated union (today
+        `{ phase: 'idle', error }` type-checks); type the limiter as
+        always enabled with a literal −1 ceiling; state whether
+        `TransportState.positionSec` is an anchor (position at last
+        play/pause/seek) or a live value — ADR D3 keeps the live playhead
+        out of the store
+  - [ ] Peaks cache: bound the per-buffer column-count map, and add a
+        sample range to the cache key when zoom lands (R2)
+  - [ ] Store: decide whether a throwing listener may abort the remaining
+        notifications (today it can strand `load` on `loading`)
+  - [ ] Lint: enforce that only `src/components/ui/` imports
+        `@base-ui/react`, and decide whether `lucide-react` is covered by
+        the same isolation rule (it is imported directly today)
+  - [ ] Workflows: move the action majors forward (all six are behind;
+        Dependabot PRs will propose the bumps) and verify with a
+        `workflow_dispatch` run
+  - [ ] ADR: owner-approved addendum closing the two stale "Open items"
+        (Base UI spike; action-major confirmation)
+  - [ ] Confirm the default chain against the prototype's reset preset
 - [ ] Waveform rendering, selection, zoom
 - [ ] Transport (play/pause/stop, seek, loop) on a single clock
 - [ ] A/B engine — Edited | Original toggle + hold, 12 ms crossfade,
@@ -74,7 +94,9 @@ file manifest. Check items off as they land on `main` with gates green.
 
 ## Pre-launch / docs
 
-- [ ] `public/og-image.png` — real 1200×630 social image
+- [ ] `public/og-image.png` — real 1200×630 social image; then switch
+      `index.html` back to it with `twitter:card` = `summary_large_image`
+      (the 512 px icon stands in until then)
 - [ ] `docs/THIRD_PARTY.md` — full LGPL-3.0 text + attribution review
 
 ## Phase 4 — Hardening

@@ -4,7 +4,7 @@ import LoadPanel from './features/load/LoadPanel';
 
 export default function App() {
   return (
-    <div className="min-h-dvh bg-surface text-fg">
+    <div className="bg-surface text-fg">
       <a
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:rounded-full focus:bg-accent focus:px-4 focus:py-2 focus:text-surface"
         href="#main"
@@ -40,7 +40,7 @@ export default function App() {
           className="rounded-3xl border border-border bg-white/[0.03] p-5 shadow-2xl shadow-black/20 sm:p-8"
         >
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-ab-original">
-            Phase 2 scaffold
+            In development
           </p>
           <h1
             id="workspace-heading"
@@ -49,12 +49,15 @@ export default function App() {
             Editor workspace under construction
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-muted sm:text-lg">
-            The production Flipside shell is in place. The audio engine, waveform editor,
-            processing chain, and export tools will be ported into this workspace in the
-            implementation rounds that follow.
+            File loading and decoding work today. The waveform editor, transport,
+            Edited / Original comparison, processing chain, and export tools are
+            being ported into this workspace in the implementation rounds that follow.
           </p>
 
-          <div className="mt-8 grid gap-3 sm:grid-cols-3" aria-label="A/B preview legend">
+          <fieldset
+            aria-label="What Flipside compares"
+            className="mt-8 grid min-w-0 gap-3 sm:grid-cols-3"
+          >
             <div className="rounded-2xl border border-border p-4">
               <p className="font-semibold text-ab-edited">Edited</p>
               <p className="mt-1 text-sm text-muted">Your working version.</p>
@@ -64,10 +67,10 @@ export default function App() {
               <p className="mt-1 text-sm text-muted">The untouched source.</p>
             </div>
             <div className="rounded-2xl border border-border p-4">
-              <p className="font-semibold text-danger">Local only</p>
+              <p className="font-semibold text-accent">Local only</p>
               <p className="mt-1 text-sm text-muted">Audio stays in your browser.</p>
             </div>
-          </div>
+          </fieldset>
         </section>
 
         <div className="mt-6">

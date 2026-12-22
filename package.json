@@ -1,1 +1,43 @@
-{"dependencies":{"@base-ui/react":"^1.10.0","@breezystack/lamejs":"1.2.7","lucide-react":"^1.94.0","react":"^19.3.1","react-dom":"^19.3.1"},"devDependencies":{"@tailwindcss/vite":"^4.3.5","@types/react":"^19.3.4","@types/react-dom":"^19.3.0","@vitejs/plugin-react":"^6.3.1","oxlint":"^1.99.0","tailwindcss":"^4.3.5","typescript":"^7.1.2","vite":"^8.4.5","vitest":"^5.1.2"},"name":"flipside","packageManager":"pnpm@10.15.0","private":true,"scripts":{"build":"tsc -b && vite build","dev":"vite","lint":"oxlint --deny-warnings","preview":"vite preview","test":"vitest run","typecheck":"tsc -b --pretty false"},"type":"module","version":"0.1.0"}
+{
+  "name": "flipside",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-based MP3 editor with seamless edited/original A/B comparison.",
+  "license": "MIT",
+  "homepage": "https://aahplexx.github.io/flipside/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AahPlexX/flipside.git"
+  },
+  "type": "module",
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "dev": "vite",
+    "lint": "oxlint --deny-warnings",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@breezystack/lamejs": "1.2.7",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.99.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

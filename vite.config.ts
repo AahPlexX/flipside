@@ -6,6 +6,9 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: '/flipside/',
   plugins: [react(), tailwindcss()],
+  build: {
+    sourcemap: true,
+  },
   worker: {
     format: 'es',
   },

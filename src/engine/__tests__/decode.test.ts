@@ -163,6 +163,55 @@ describe('decodeAudioFile', () => {
       },
     });
   });
+
+  it('supports a callback-only decoder that returns no promise', async () => {
+    const buffer = fakeBuffer();
+    const decoder = {
+      decodeAudioData: vi.fn(
+        (_data: ArrayBuffer, onSuccess?: (decoded: AudioBuffer) => void) => {
+          onSuccess?.(buffer);
+          return undefined;
+        },
+      ),
+    } as unknown as AudioDecoder;
+
+    const result = await decodeAudioFile(
+      new File(['audio-bytes'], 'Legacy.mp3'),
+      decoder,
+    );
+
+    if (!result.ok) throw new Error('expected decode to succeed');
+    expect(result.buffer).toBe(buffer);
+    expect(result.info.baseName).toBe('Legacy');
+  });
+
+  it('reports a callback-only decoder error without throwing', async () => {
+    const decoder = {
+      decodeAudioData: vi.fn(
+        (
+          _data: ArrayBuffer,
+          _onSuccess?: (decoded: AudioBuffer) => void,
+          onError?: (error: DOMException | null) => void,
+        ) => {
+          onError?.(null);
+          return undefined;
+        },
+      ),
+    } as unknown as AudioDecoder;
+
+    const result = await decodeAudioFile(
+      new File(['audio-bytes'], 'Legacy.mp3'),
+      decoder,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: 'decode-failed',
+        message: 'Could not decode that file: unknown error',
+      },
+    });
+  });
 });
 
 describe('stripExtension', () => {

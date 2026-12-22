@@ -3,15 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="manifest" href="site.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0f14" />
+    <meta name="color-scheme" content="dark" />
     <meta
       name="description"
       content="Flipside is a browser-based MP3 editor with seamless edited/original A/B comparison, a live processing chain, and local MP3 export."
     />
     <link rel="canonical" href="https://aahplexx.github.io/flipside/" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="Flipside" />
     <meta property="og:title" content="Flipside — MP3 Editor" />
     <meta
@@ -19,17 +22,22 @@
       content="Edit MP3s in your browser and flip between edited and original without interrupting playback."
     />
     <meta property="og:url" content="https://aahplexx.github.io/flipside/" />
-    <meta property="og:image" content="https://aahplexx.github.io/flipside/og-image.png" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="https://aahplexx.github.io/flipside/icons/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="Flipside logo" />
+    <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Flipside — MP3 Editor" />
     <meta
       name="twitter:description"
       content="Edit MP3s in your browser and flip between edited and original without interrupting playback."
     />
-    <meta name="twitter:image" content="https://aahplexx.github.io/flipside/og-image.png" />
+    <meta name="twitter:image" content="https://aahplexx.github.io/flipside/icons/icon-512.png" />
+    <meta name="twitter:image:alt" content="Flipside logo" />
     <title>Flipside — MP3 Editor</title>
   </head>
   <body>
+    <noscript>Flipside needs JavaScript to edit audio in your browser.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

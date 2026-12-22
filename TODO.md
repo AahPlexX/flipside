@@ -42,26 +42,26 @@ file manifest. Check items off as they land on `main` with gates green.
 - [x] **R1** — Engine contracts (`types.ts`), AudioContext singleton,
       load & decode (file picker, drag-and-drop, `decodeAudioData`),
       peaks (`analysis/peaks.ts`), load panel UI
+- [x] **R2** — Exact peaks pyramid, timeline math, transport engine
+      (play/pause/stop/seek/loop), waveform canvas with selection + zoom,
+      transport bar (author: Fable)
 - [ ] R1 follow-ups:
   - [ ] Store `batch()` — add only if a round demonstrates multi-key
         updates causing visible intermediate renders (trigger condition,
         not speculative)
-  - [ ] Peaks: exact min/max pyramid in R2 (R1 keeps the prototype's
-        strided sampling; the miss is pinned in tests)
+  - [x] Peaks: exact min/max pyramid in R2 (R1 keeps the prototype's
+        strided sampling; the miss is pinned in tests) — done in R2
   - [ ] `sourceSampleRate` header sniff (R1 leaves it `null` — decoders
         resample to the context rate)
   - [ ] File-size cap decision for load (none in R1)
-  - [ ] Decoded-size warning in the R2 UI (deferred from R1)
+  - [x] Decoded-size warning in the R2 UI (deferred from R1) — done in R2
 - [ ] Audit follow-ups (2026-12-22 — council decisions needed before the
       round that touches each):
-  - [ ] Contracts: make `LoadState` a discriminated union (today
-        `{ phase: 'idle', error }` type-checks); type the limiter as
-        always enabled with a literal −1 ceiling; state whether
-        `TransportState.positionSec` is an anchor (position at last
-        play/pause/seek) or a live value — ADR D3 keeps the live playhead
-        out of the store
-  - [ ] Peaks cache: bound the per-buffer column-count map, and add a
-        sample range to the cache key when zoom lands (R2)
+  - [x] Contracts: `LoadState` discriminated union, literal limiter
+        (`{ enabled: true; ceilingDb: -1 }`), and `positionSec` pinned as
+        the anchor (live playhead computed, never stored) — done in R2
+  - [x] Peaks cache: bounded LRU view cache keyed by sample range and
+        column count — done in R2
   - [ ] Store: decide whether a throwing listener may abort the remaining
         notifications (today it can strand `load` on `loading`)
   - [ ] Lint: enforce that only `src/components/ui/` imports
@@ -73,8 +73,8 @@ file manifest. Check items off as they land on `main` with gates green.
   - [ ] ADR: owner-approved addendum closing the two stale "Open items"
         (Base UI spike; action-major confirmation)
   - [ ] Confirm the default chain against the prototype's reset preset
-- [ ] Waveform rendering, selection, zoom
-- [ ] Transport (play/pause/stop, seek, loop) on a single clock
+- [x] Waveform rendering, selection, zoom — done in R2
+- [x] Transport (play/pause/stop, seek, loop) on a single clock — done in R2
 - [ ] A/B engine — Edited | Original toggle + hold, 12 ms crossfade,
       delay-compensated original, loudness match, ABX mode
 - [ ] Effect chain via one `buildChain`: trim → high-pass → 3-band EQ →

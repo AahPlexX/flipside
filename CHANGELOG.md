@@ -7,8 +7,35 @@ change itself (ADR D10). Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `LoadState` is now a discriminated union (`error` exists only on the
+  `'error'` member); `LoadPhase` derived from it (audit follow-up).
+- `LimiterStage` is the literal `{ enabled: true; ceilingDb: -1 }` — a spec
+  that disables the limiter or raises the ceiling no longer compiles
+  (audit follow-up).
+- Peaks API replaced: `getPeakColumns(source, startSample, endSample,
+  columnCount)` over an exact pyramid; a column is the envelope across ALL
+  channels (supersedes the Round 1 (ch0+ch1)/2 ruling); narrow columns
+  repeat the neighbouring sample instead of going empty.
+- `TransportState.positionSec` is documented and tested as the ANCHOR
+  position (at last play/pause/seek); the live playhead is computed from
+  the audio clock and never stored (audit follow-up).
+
 ### Added
 
+- Phase 3 Round 2 — waveform, transport, exact peaks (author: Fable;
+  facilitator integration): exact min/max peaks pyramid with a bounded,
+  range-aware LRU view cache (`src/engine/analysis/peaks.ts` rewritten);
+  `src/engine/timeline.ts` (selection, zoom, pixel mapping, playhead math);
+  `src/engine/transport.ts` (play, pause, stop, seek, loop on the single
+  AudioContext clock); waveform canvas with click/drag and keyboard
+  selection, zoom controls, playhead and follow mode
+  (`src/features/waveform/`); transport bar with loop-from-selection
+  (`src/features/transport/TransportBar.tsx`); decoded-size memory warning
+  in the load panel; shared `Button` component; `formatTime`,
+  `isInteractiveTarget`, `useMediaQuery` helpers. Test suite grows from
+  34 to 108 tests.
 - Repository audit (Fable, solo, 2026-12-22) — applied changes:
   `src/engine/__tests__/types.test.ts` pinning `CHAIN_STAGE_ORDER` (limiter
   last, every stage exactly once) and the default limiter (enabled,

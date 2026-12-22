@@ -1,18 +1,24 @@
 /**
- * Waveform peaks: min/max buckets for drawing the waveform at any zoom.
+ * Waveform peaks: EXACT min/max for any sample range, at any zoom.
  *
- * SAMPLING — read this before trusting a column. Within a bucket we do NOT
- * scan every sample: we stride through the bucket reading at most
- * `SAMPLES_PER_BUCKET` samples (stride = max(1, floor(bucketLength / 64))).
- * A narrow transient that falls between two read positions is MISSED and
- * the column under-reports its true peak. This is the prototype's behavior,
- * kept deliberately for Round 1: at overview zooms the error is invisible,
- * and an exact min/max pyramid is scheduled for Round 2 (see TODO.md).
- * Do not "fix" the stride silently — the tests pin the miss on purpose.
+ * How it works — a min/max pyramid:
+ *   - Level 0 stores the min and max of every 256-sample bucket, found by
+ *     reading every sample of every channel once.
+ *   - Each level above stores the min/max of two buckets from the level
+ *     below, until a single bucket covers the whole file.
  *
- * Channel handling: channel 0 is used alone for mono; for stereo (and
- * beyond) the first two channels are mixed as (ch0 + ch1) / 2, matching the
- * prototype. Channels past the second are ignored.
+ * A query for samples [start, end) reads the few raw samples at the ragged
+ * edges (fewer than 256 on each side) and covers everything in between
+ * with the largest whole buckets that fit. No sample is skipped, so a
+ * one-sample spike is always found; the cost is a few hundred reads per
+ * column however long the file is.
+ *
+ * Channel handling: a column is the envelope across ALL channels (lowest
+ * min, highest max). Nothing is mixed, so out-of-phase stereo does not
+ * cancel and the waveform never under-reports a channel.
+ *
+ * Buffers are immutable in the engine (edits produce new buffers), so a
+ * pyramid built for a buffer never goes stale.
  *
  * Pure and framework-free: anything shaped like an AudioBuffer works.
  */
@@ -24,81 +30,245 @@ export type PeakSource = {
   getChannelData: (channel: number) => Float32Array;
 };
 
-export type PeakColumn = {
+/** Lowest and highest sample value in a range. */
+export type PeakRange = {
   min: number;
   max: number;
 };
 
-export type Peaks = {
-  columns: PeakColumn[];
-  channelCount: number;
-  /** Source length in samples. */
-  length: number;
+/** One min and one max per waveform column. */
+export type PeakColumns = {
+  min: Float32Array;
+  max: Float32Array;
 };
 
-/** Maximum samples read per bucket; wider buckets stride. See header. */
-const SAMPLES_PER_BUCKET = 64;
+type PeakLevel = {
+  min: Float32Array;
+  max: Float32Array;
+};
 
-export function computePeaks(source: PeakSource, columnCount: number): Peaks {
-  const { length, numberOfChannels } = source;
-  const columns: PeakColumn[] = [];
+export type PeakPyramid = {
+  /** Source length in samples. */
+  length: number;
+  channels: Float32Array[];
+  /** levels[0] has 256-sample buckets; each next level halves the count. */
+  levels: PeakLevel[];
+};
 
-  if (columnCount <= 0) {
-    return { columns, channelCount: numberOfChannels, length };
-  }
+/** Samples per bucket at the finest pyramid level. */
+export const BASE_BUCKET_SAMPLES = 256;
 
-  const ch0 = numberOfChannels > 0 ? source.getChannelData(0) : null;
-  const ch1 = numberOfChannels > 1 ? source.getChannelData(1) : null;
-  const bucketLength = length / columnCount;
+/** Column sets remembered per buffer before the oldest is dropped. */
+export const MAX_CACHED_VIEWS = 8;
 
-  for (let column = 0; column < columnCount; column++) {
-    const start = Math.floor(column * bucketLength);
-    const end = Math.min(length, Math.floor((column + 1) * bucketLength));
-
-    let min = 0;
-    let max = 0;
-
-    if (ch0 && end > start) {
-      const stride = Math.max(
-        1,
-        Math.floor((end - start) / SAMPLES_PER_BUCKET),
-      );
-      let seen = false;
-      for (let i = start; i < end; i += stride) {
-        const a = ch0[i] as number;
-        const value = ch1 ? (a + (ch1[i] as number)) / 2 : a;
-        if (!seen || value < min) min = value;
-        if (!seen || value > max) max = value;
-        seen = true;
-      }
-    }
-
-    columns.push({ min, max });
-  }
-
-  return { columns, channelCount: numberOfChannels, length };
+function emptyRange(): PeakRange {
+  return { min: Infinity, max: -Infinity };
 }
 
-const peaksCache = new WeakMap<PeakSource, Map<number, Peaks>>();
+/** Widens `range` with every sample in [from, to) of every channel. */
+function includeSamples(
+  range: PeakRange,
+  channels: Float32Array[],
+  from: number,
+  to: number,
+): void {
+  for (const data of channels) {
+    for (let i = from; i < to; i++) {
+      const value = data[i];
+      if (value < range.min) range.min = value;
+      if (value > range.max) range.max = value;
+    }
+  }
+}
 
-/**
- * Cached {@link computePeaks}: repeated calls with the same source object
- * and column count return the identical Peaks object. Buffers are immutable
- * in the engine (edits produce new buffers), so the cache cannot go stale.
- */
-export function getPeaks(source: PeakSource, columnCount: number): Peaks {
-  let byColumnCount = peaksCache.get(source);
-  if (!byColumnCount) {
-    byColumnCount = new Map<number, Peaks>();
-    peaksCache.set(source, byColumnCount);
+/** Widens `range` with one precomputed bucket. */
+function includeBucket(range: PeakRange, level: PeakLevel, index: number): void {
+  if (level.min[index] < range.min) range.min = level.min[index];
+  if (level.max[index] > range.max) range.max = level.max[index];
+}
+
+function buildBaseLevel(channels: Float32Array[], length: number): PeakLevel {
+  const bucketCount = Math.ceil(length / BASE_BUCKET_SAMPLES);
+  const level: PeakLevel = {
+    min: new Float32Array(bucketCount),
+    max: new Float32Array(bucketCount),
+  };
+
+  for (let bucket = 0; bucket < bucketCount; bucket++) {
+    const from = bucket * BASE_BUCKET_SAMPLES;
+    const to = Math.min(length, from + BASE_BUCKET_SAMPLES);
+    const range = emptyRange();
+    includeSamples(range, channels, from, to);
+    level.min[bucket] = range.min;
+    level.max[bucket] = range.max;
   }
 
-  const cached = byColumnCount.get(columnCount);
+  return level;
+}
+
+/** Each bucket of the new level covers two buckets of the level below. */
+function buildCoarserLevel(below: PeakLevel): PeakLevel {
+  const belowCount = below.min.length;
+  const bucketCount = Math.ceil(belowCount / 2);
+  const level: PeakLevel = {
+    min: new Float32Array(bucketCount),
+    max: new Float32Array(bucketCount),
+  };
+
+  for (let bucket = 0; bucket < bucketCount; bucket++) {
+    const left = bucket * 2;
+    const right = Math.min(left + 1, belowCount - 1);
+    level.min[bucket] = Math.min(below.min[left], below.min[right]);
+    level.max[bucket] = Math.max(below.max[left], below.max[right]);
+  }
+
+  return level;
+}
+
+/** Reads every sample once and builds the full pyramid. */
+export function buildPeakPyramid(source: PeakSource): PeakPyramid {
+  const channels: Float32Array[] = [];
+  for (let channel = 0; channel < source.numberOfChannels; channel++) {
+    channels.push(source.getChannelData(channel));
+  }
+
+  let top = buildBaseLevel(channels, source.length);
+  const levels = [top];
+  while (top.min.length > 1) {
+    top = buildCoarserLevel(top);
+    levels.push(top);
+  }
+
+  return { length: source.length, channels, levels };
+}
+
+/**
+ * Exact min/max of samples [startSample, endSample). The range is clamped
+ * to the source; an empty range returns `{ min: 0, max: 0 }`.
+ */
+export function queryPeakRange(
+  pyramid: PeakPyramid,
+  startSample: number,
+  endSample: number,
+): PeakRange {
+  const start = Math.min(pyramid.length, Math.max(0, Math.floor(startSample)));
+  const end = Math.min(pyramid.length, Math.max(start, Math.floor(endSample)));
+  const range = emptyRange();
+
+  /* Whole base buckets inside the range are [firstBucket, lastBucket). */
+  let left = Math.ceil(start / BASE_BUCKET_SAMPLES);
+  let right = Math.floor(end / BASE_BUCKET_SAMPLES);
+
+  if (left >= right) {
+    /* The range fits inside one or two buckets: read the samples directly. */
+    includeSamples(range, pyramid.channels, start, end);
+  } else {
+    /* Ragged edges: raw samples before the first and after the last bucket. */
+    includeSamples(range, pyramid.channels, start, left * BASE_BUCKET_SAMPLES);
+    includeSamples(range, pyramid.channels, right * BASE_BUCKET_SAMPLES, end);
+
+    /* Climb the pyramid. At each level, a bucket whose pair partner lies
+     * outside the range is taken here; the rest are covered by the level
+     * above, where every bucket stands for a complete pair. */
+    for (let level = 0; left < right; level++) {
+      const buckets = pyramid.levels[level];
+      if (left % 2 === 1) {
+        includeBucket(range, buckets, left);
+        left += 1;
+      }
+      if (right % 2 === 1) {
+        right -= 1;
+        includeBucket(range, buckets, right);
+      }
+      left /= 2;
+      right /= 2;
+    }
+  }
+
+  return range.min <= range.max ? range : { min: 0, max: 0 };
+}
+
+/**
+ * Splits samples [startSample, endSample) into `columnCount` columns and
+ * returns the exact min/max of each. When there are more columns than
+ * samples, neighbouring columns repeat a sample rather than going empty.
+ */
+export function computePeakColumns(
+  pyramid: PeakPyramid,
+  startSample: number,
+  endSample: number,
+  columnCount: number,
+): PeakColumns {
+  const count = Math.max(0, Math.floor(columnCount));
+  const columns: PeakColumns = {
+    min: new Float32Array(count),
+    max: new Float32Array(count),
+  };
+  const span = endSample - startSample;
+
+  for (let column = 0; column < count; column++) {
+    const from = startSample + Math.floor((column * span) / count);
+    const to = startSample + Math.floor(((column + 1) * span) / count);
+    const range = queryPeakRange(pyramid, from, Math.max(to, from + 1));
+    columns.min[column] = range.min;
+    columns.max[column] = range.max;
+  }
+
+  return columns;
+}
+
+type PeakCacheEntry = {
+  pyramid: PeakPyramid;
+  /** Key: `${startSample}:${endSample}:${columnCount}`, oldest first. */
+  views: Map<string, PeakColumns>;
+};
+
+const peakCache = new WeakMap<PeakSource, PeakCacheEntry>();
+
+function getCacheEntry(source: PeakSource): PeakCacheEntry {
+  let entry = peakCache.get(source);
+  if (!entry) {
+    entry = { pyramid: buildPeakPyramid(source), views: new Map() };
+    peakCache.set(source, entry);
+  }
+  return entry;
+}
+
+/** The pyramid for a source, built on first use and reused afterwards. */
+export function getPeakPyramid(source: PeakSource): PeakPyramid {
+  return getCacheEntry(source).pyramid;
+}
+
+/**
+ * Cached {@link computePeakColumns}. The cache key includes the sample
+ * range, so every zoom and scroll position has its own entry, and at most
+ * {@link MAX_CACHED_VIEWS} entries are kept per source (least recently
+ * used is dropped first). The pyramid itself is released with the buffer.
+ */
+export function getPeakColumns(
+  source: PeakSource,
+  startSample: number,
+  endSample: number,
+  columnCount: number,
+): PeakColumns {
+  const { pyramid, views } = getCacheEntry(source);
+  const key = `${startSample}:${endSample}:${columnCount}`;
+
+  const cached = views.get(key);
   if (cached) {
+    views.delete(key);
+    views.set(key, cached); // Move to the newest position.
     return cached;
   }
 
-  const peaks = computePeaks(source, columnCount);
-  byColumnCount.set(columnCount, peaks);
-  return peaks;
+  if (views.size >= MAX_CACHED_VIEWS) {
+    const oldestKey = views.keys().next().value;
+    if (oldestKey !== undefined) {
+      views.delete(oldestKey);
+    }
+  }
+
+  const columns = computePeakColumns(pyramid, startSample, endSample, columnCount);
+  views.set(key, columns);
+  return columns;
 }

@@ -3,14 +3,16 @@
  * too large and too reference-sensitive to live in the snapshot and are
  * kept as module state instead.
  *
- * Round 1 scope: file loading. Transport, the A/B deck, the chain graph,
- * edits, and export attach here in later rounds.
+ * This module owns file loading and the selection/view actions. Playback
+ * lives in `transport.ts`; the A/B deck, the chain graph, edits, and
+ * export attach in later rounds.
  */
 
 import { ensureAudioContext } from './context';
 import { decodeAudioFile } from './decode';
 import { createKeyedStore, type KeyedStore } from './store';
-import type { ChainSpec, EngineSnapshot } from './types';
+import { fitView, fullView, selectionBetween } from './timeline';
+import type { ChainSpec, EngineSnapshot, Selection, ViewRange } from './types';
 
 /** Default chain = the prototype's reset preset (FX table defaults). */
 export function createDefaultChain(): ChainSpec {
@@ -64,6 +66,38 @@ export function getEditedBuffer(): AudioBuffer | null {
   return editedBuffer;
 }
 
+/**
+ * Sets the selection, ordered and clamped to the file. An empty range
+ * clears the selection. Ignored when no file is loaded.
+ */
+export function setSelection(selection: Selection | null): void {
+  const file = engineStore.getSnapshot('file');
+  if (!file) {
+    return;
+  }
+  engineStore.set(
+    'selection',
+    selection
+      ? selectionBetween(selection.startSec, selection.endSec, file.durationSec)
+      : null,
+  );
+}
+
+/**
+ * Sets the visible waveform range, kept inside the file and no narrower
+ * than the minimum zoom span. Ignored when no file is loaded.
+ */
+export function setView(view: ViewRange): void {
+  const file = engineStore.getSnapshot('file');
+  if (!file) {
+    return;
+  }
+  engineStore.set(
+    'view',
+    fitView(view.startSec, view.endSec - view.startSec, file.durationSec),
+  );
+}
+
 /* Generation token for loadFile: each call installs a fresh Symbol, and a
  * load whose token is no longer current when its decode finishes was
  * superseded by a newer load and is discarded. */
@@ -74,8 +108,10 @@ let currentLoadToken: symbol | null = null;
  *
  * On success every session key is set synchronously (no awaits between
  * sets, so subscribers never observe a half-reset session) and `load` is
- * set back to `{ phase: 'idle' }` LAST. On failure only `load` changes —
- * the previous file, chain, and buffers stay exactly as they were.
+ * set back to `{ phase: 'idle' }` LAST. `file` is set FIRST: `transport.ts`
+ * listens for it to silence any audio still playing from the old file.
+ * On failure only `load` changes — the previous file, chain, and buffers
+ * stay exactly as they were.
  */
 export async function loadFile(file: File): Promise<void> {
   const token = Symbol('load');
@@ -119,10 +155,7 @@ export async function loadFile(file: File): Promise<void> {
   engineStore.set('file', result.info);
   engineStore.set('chain', fresh.chain);
   engineStore.set('selection', fresh.selection);
-  engineStore.set('view', {
-    startSec: 0,
-    endSec: result.info.durationSec,
-  });
+  engineStore.set('view', fullView(result.info.durationSec));
   engineStore.set('transport', fresh.transport);
   engineStore.set('ab', fresh.ab);
   engineStore.set('abx', fresh.abx);

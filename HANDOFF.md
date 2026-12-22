@@ -5,9 +5,9 @@ work it describes (see ADR D10 in `docs/ARCHITECTURE.md`). Any agent or provider
 picking up this project should be able to resume from this file, `TODO.md`,
 `CHANGELOG.md`, and `docs/ARCHITECTURE.md` alone.
 
-Last updated: 2026-12-22 (Fable's solo repository audit applied on top of
-Phase 3 Round 1 — decode callback fix, load panel accessibility, docs
-brought back in line; token push route still write-blocked — see below).
+Last updated: 2026-12-22 (Phase 3 Round 2 landed — exact peaks pyramid,
+timeline, transport, waveform + selection/zoom, transport bar; token push
+route still write-blocked — see below).
 
 ## What Flipside is
 
@@ -23,9 +23,31 @@ branch). No auth, no payments, fully client-side.
 
 ## Current state
 
-**Phase 3 is in progress: Round 1 (engine contracts + load/decode +
-peaks) is complete.** Phases: 0 Intake ✅, 1 Architecture ✅, 2 Scaffold ✅,
-3 Implementation rounds 🔶 (R1 of 6 done), 4 Hardening ⬜.
+**Phase 3 is in progress: Rounds 1–2 are complete.** Phases: 0 Intake ✅,
+1 Architecture ✅, 2 Scaffold ✅, 3 Implementation rounds 🔶 (R2 of 6
+done), 4 Hardening ⬜.
+
+**Round 2 record.** Author: Fable. Scope: exact min/max peaks pyramid
+(bounded range-aware LRU cache), timeline math, transport engine on the
+single AudioContext clock, waveform canvas (selection, zoom, playhead,
+follow), transport bar with loop, decoded-size warning. Nine contract
+changes were approved for this round, including the `LoadState`
+discriminated union, the literal limiter type, and the peaks all-channel
+envelope superseding the R1 mix ruling. **Invariant: the live playhead is
+computed from the anchor and the audio clock, never stored.**
+Integration note: the first delivery was corrupted in transmission
+between the council chat and disk (files arrived written against an API
+that does not exist on main); the author disputed the failure, supplied
+verification greps and a line-count manifest, and the facilitator
+re-transcribed the set from the verified texts — the author's checks
+pass on the integrated files (no forbidden identifiers; 19 of 21 line
+counts match the author's hand-counted manifest exactly, the remaining
+two are test files within hand-count error). Three test-only repairs
+were needed at the gates (float32-precision assertions, one
+buffer-identity assertion, strict-mode test typing); no production code
+was changed by the facilitator. Claude and ChatGPT reviews of the R2
+diff are the immediate next step, with fixes as a fast follow-up commit.
+Next round: R3 — A/B engine (author: ChatGPT).
 
 **Round 1 record.** Author: Claude. Reviewers: ChatGPT — approve with
 changes (FileInfo field renames, `LoadState` shape: `error` absent unless

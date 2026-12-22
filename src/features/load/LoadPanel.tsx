@@ -5,6 +5,12 @@ import { formatFileInfo } from '../../engine/decode';
 import { engineStore, loadFile } from '../../engine/engine';
 import { useKeyedStore } from '../../hooks/useKeyedStore';
 
+/** Decoded audio above this size gets a memory warning. */
+const LARGE_DECODED_BYTES = 512 * 1024 * 1024;
+
+/** Decoded audio is 32-bit float: 4 bytes per sample per channel. */
+const BYTES_PER_SAMPLE = 4;
+
 /**
  * File intake: picker button + drag-and-drop zone, wired to the engine's
  * loadFile. Shows the decoded file's summary and any load error.
@@ -35,8 +41,13 @@ export default function LoadPanel() {
     }
   }, []);
 
-  const error = load.error;
+  const error = load.phase === 'error' ? load.error : null;
   const busy = load.phase === 'loading';
+
+  const decodedBytes = file
+    ? file.durationSec * file.decodedSampleRate * file.channels * BYTES_PER_SAMPLE
+    : 0;
+  const decodedMegabytes = Math.round(decodedBytes / (1024 * 1024));
 
   return (
     <section
@@ -112,6 +123,12 @@ export default function LoadPanel() {
             </>
           ) : null}
         </output>
+        {decodedBytes > LARGE_DECODED_BYTES ? (
+          <p className="text-ab-original">
+            Large file: about {decodedMegabytes} MB of memory once decoded.
+            Editing may be slow on this device.
+          </p>
+        ) : null}
         {error ? (
           <p role="alert" className="font-semibold text-danger">
             {error.message}

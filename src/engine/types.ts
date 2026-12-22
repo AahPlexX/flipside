@@ -22,8 +22,6 @@ export type ViewRange = TimeRange;
 /* Loading                                                             */
 /* ------------------------------------------------------------------ */
 
-export type LoadPhase = 'idle' | 'loading' | 'error';
-
 export type LoadErrorCode = 'decode-failed' | 'context-unavailable';
 
 export type LoadError = {
@@ -32,16 +30,16 @@ export type LoadError = {
 };
 
 /**
- * Load state for the current file.
- *
- * `error` is ABSENT unless `phase` is `'error'` — consumers may compare the
- * whole object (e.g. `toEqual({ phase: 'idle' })`), so never set
- * `error: undefined` explicitly.
+ * Load state for the current file, as a discriminated union: `error` exists
+ * only on the `'error'` member, so an idle or loading state can never carry
+ * a stale error. Narrow on `phase` before reading `error`.
  */
-export type LoadState = {
-  phase: LoadPhase;
-  error?: LoadError;
-};
+export type LoadState =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'error'; error: LoadError };
+
+export type LoadPhase = LoadState['phase'];
 
 /** Metadata for the decoded source file. */
 export type FileInfo = {
@@ -127,11 +125,13 @@ export type DriveStage = StageBase & {
 
 /**
  * Stage 10 — limiter. STRICTLY LAST peak-altering stage. The ceiling is a
- * product invariant (−1 dBTP), not a user control; it lives in the spec so
- * `buildChain` stays data-driven, and nothing may raise it.
+ * product invariant (−1 dBTP), not a user control, and the limiter cannot
+ * be switched off. Both are literal types so a spec that disables the
+ * limiter or raises the ceiling does not compile.
  */
-export type LimiterStage = StageBase & {
-  ceilingDb: number;
+export type LimiterStage = {
+  enabled: true;
+  ceilingDb: -1;
 };
 
 /**
@@ -192,7 +192,13 @@ export type TransportStatus = 'stopped' | 'playing' | 'paused';
 
 export type TransportState = {
   status: TransportStatus;
-  /** Playhead position in seconds, derived from the context clock. */
+  /**
+   * The ANCHOR position in seconds: where the playhead was at the last
+   * play, pause, seek, or stop. It is NOT updated while audio plays (ADR
+   * D3 keeps per-frame values out of the store). The live playhead is
+   * computed from this anchor and the AudioContext clock by
+   * `getPlayheadSec()` in `transport.ts`.
+   */
   positionSec: number;
   /** Loop region, or `null` when looping is off. */
   loop: TimeRange | null;

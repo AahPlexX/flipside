@@ -1,6 +1,8 @@
 import { ArrowLeftRight } from 'lucide-react';
 
 import LoadPanel from './features/load/LoadPanel';
+import TransportBar from './features/transport/TransportBar';
+import WaveformPanel from './features/waveform/WaveformPanel';
 
 export default function App() {
   return (
@@ -49,9 +51,10 @@ export default function App() {
             Editor workspace under construction
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-muted sm:text-lg">
-            File loading and decoding work today. The waveform editor, transport,
-            Edited / Original comparison, processing chain, and export tools are
-            being ported into this workspace in the implementation rounds that follow.
+            Loading, the waveform, selection, zoom, and playback work today. The
+            Edited / Original comparison, processing chain, buffer edits, and
+            export tools are being ported into this workspace in the
+            implementation rounds that follow.
           </p>
 
           <fieldset
@@ -73,8 +76,10 @@ export default function App() {
           </fieldset>
         </section>
 
-        <div className="mt-6">
+        <div className="mt-6 space-y-6">
           <LoadPanel />
+          <TransportBar />
+          <WaveformPanel />
         </div>
       </main>
     </div>

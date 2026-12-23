@@ -21,13 +21,32 @@ function fakeBuffer(overrides: Partial<AudioBuffer> = {}): AudioBuffer {
 
 const decodedBuffer = fakeBuffer();
 
+/**
+ * Resolvers for decodes the test wants to complete by hand, keyed by the
+ * file's byte content. A decode whose content starts with `defer` waits
+ * here until the test resolves it; content starting with `bad` rejects.
+ */
+const decodeResolvers = new Map<string, (buffer: AudioBuffer) => void>();
+
 vi.mock('../context', () => ({
   ensureAudioContext: () => ({
-    decodeAudioData: async () => decodedBuffer,
+    decodeAudioData: (data: ArrayBuffer) => {
+      const text = new TextDecoder().decode(data);
+      if (text.startsWith('bad')) {
+        return Promise.reject(new Error('not audio data'));
+      }
+      if (text.startsWith('defer')) {
+        return new Promise<AudioBuffer>((resolve) => {
+          decodeResolvers.set(text, resolve);
+        });
+      }
+      return Promise.resolve(decodedBuffer);
+    },
   }),
 }));
 
 beforeEach(() => {
+  decodeResolvers.clear();
   engineStore.set('file', null);
   engineStore.set('selection', null);
   engineStore.set('view', null);
@@ -69,13 +88,30 @@ describe('loadFile', () => {
 
   it('keeps the previous file and session when decoding fails', async () => {
     await loadFile(new File(['audio-bytes'], 'Good.mp3'));
-    const goodFile = engineStore.getSnapshot('file');
-    // A second load whose decode fails must not disturb the session.
-    // (decode is mocked to succeed here, so this is covered by the
-    // decode-failure path in decode.test.ts; the load-state shape is
-    // asserted in the error test below.)
-    expect(goodFile?.fileName).toBe('Good.mp3');
-    expect(engineStore.getSnapshot('load')).toEqual({ phase: 'idle' });
+    setSelection({ startSec: 2, endSec: 4 });
+    setView({ startSec: 2, endSec: 4 });
+
+    // A real failing load: the decoder rejects this file's bytes.
+    await loadFile(new File(['bad-bytes'], 'Bad.mp3'));
+
+    expect(engineStore.getSnapshot('load')).toEqual({
+      phase: 'error',
+      error: {
+        code: 'decode-failed',
+        message: 'Could not decode that file: not audio data',
+      },
+    });
+    // File, selection, view, and buffer all survive the failed load.
+    expect(engineStore.getSnapshot('file')?.fileName).toBe('Good.mp3');
+    expect(engineStore.getSnapshot('selection')).toEqual({
+      startSec: 2,
+      endSec: 4,
+    });
+    expect(engineStore.getSnapshot('view')).toEqual({
+      startSec: 2,
+      endSec: 4,
+    });
+    expect(getEditedBuffer()).toBe(decodedBuffer);
   });
 
   it('reports a decode failure as an error state, keeping the old file', async () => {
@@ -93,10 +129,23 @@ describe('loadFile', () => {
   });
 
   it('discards a superseded load', async () => {
-    const first = loadFile(new File(['audio-bytes'], 'First.mp3'));
-    const second = loadFile(new File(['audio-bytes'], 'Second.mp3'));
-    await Promise.all([first, second]);
+    const firstBuffer = fakeBuffer();
+    const secondBuffer = fakeBuffer();
+    const first = loadFile(new File(['defer-first'], 'First.mp3'));
+    const second = loadFile(new File(['defer-second'], 'Second.mp3'));
+    await vi.waitFor(() => expect(decodeResolvers.size).toBe(2));
+
+    // Resolve the SECOND load first, then the stale first one. Without
+    // the generation-token guard, the first load's late result would land
+    // on top and this test would see First.mp3 / firstBuffer instead.
+    decodeResolvers.get('defer-second')?.(secondBuffer);
+    await second;
     expect(engineStore.getSnapshot('file')?.fileName).toBe('Second.mp3');
+
+    decodeResolvers.get('defer-first')?.(firstBuffer);
+    await first;
+    expect(engineStore.getSnapshot('file')?.fileName).toBe('Second.mp3');
+    expect(getEditedBuffer()).toBe(secondBuffer);
   });
 
   it('clears the selection and resets the view on a new file', async () => {
@@ -163,10 +212,5 @@ describe('setView', () => {
     setView({ startSec: 2, endSec: 2.001 });
     const view = engineStore.getSnapshot('view');
     expect((view?.endSec ?? 0) - (view?.startSec ?? 0)).toBeCloseTo(MIN_VIEW_SPAN_SEC);
-  });
-
-  it('keeps a view narrower than the file but wider than the minimum span', () => {
-    setView({ startSec: 2, endSec: 4 });
-    expect(engineStore.getSnapshot('view')).toEqual({ startSec: 2, endSec: 4 });
   });
 });

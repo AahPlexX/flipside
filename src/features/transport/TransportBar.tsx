@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pause, Play, Repeat, Square } from 'lucide-react';
 
 import Button from '../../components/ui/Button';
@@ -11,10 +11,11 @@ import {
 } from '../../engine/transport';
 import { useKeyedStore } from '../../hooks/useKeyedStore';
 import { formatTime } from '../../lib/formatTime';
+import { subscribeFrame } from '../../lib/frameLoop';
 import { isInteractiveTarget } from '../../lib/keyboard';
 
-/** The time readout refreshes this often while audio plays. */
-const READOUT_INTERVAL_MS = 250;
+/** The timecode is rewritten at most this often while audio plays. */
+const TIMECODE_UPDATE_GAP_MS = 100;
 
 /**
  * Play/pause, stop, loop, and the position readout. Also owns the global
@@ -26,24 +27,36 @@ export default function TransportBar() {
   const selection = useKeyedStore(engineStore, 'selection');
   const playing = transport.status === 'playing';
 
-  /* The playhead is computed, not stored, so nothing re-renders this
-   * component as it moves. Tick four times a second while playing. */
-  const [, setReadoutTick] = useState(0);
+  /* ADR D3: the playhead is computed, not stored, and never enters React
+   * state. While playing, the shared frame loop rewrites the timecode
+   * span's textContent about ten times a second; this component does not
+   * re-render as the playhead moves. */
+  const timecodeRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!playing) {
       return;
     }
-    const timer = window.setInterval(
-      () => setReadoutTick((tick) => tick + 1),
-      READOUT_INTERVAL_MS,
-    );
-    return () => window.clearInterval(timer);
+    let lastUpdateMs = 0;
+    return subscribeFrame((nowMs) => {
+      if (nowMs - lastUpdateMs < TIMECODE_UPDATE_GAP_MS) {
+        return;
+      }
+      lastUpdateMs = nowMs;
+      const span = timecodeRef.current;
+      if (span) {
+        span.textContent = formatTime(getPlayheadSec());
+      }
+    });
   }, [playing]);
 
   /* Space plays or pauses from anywhere on the page, except inside a
    * control that uses Space itself (buttons, inputs, links). The waveform
-   * handles its own Space key. */
+   * handles its own Space key. The shortcut exists only while a file is
+   * loaded — before that, Space must keep its ordinary job (scrolling). */
   useEffect(() => {
+    if (!file) {
+      return;
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       const modified = event.ctrlKey || event.metaKey || event.altKey;
       if (event.code !== 'Space' || event.repeat || modified) {
@@ -57,7 +70,7 @@ export default function TransportBar() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [file]);
 
   if (!file) {
     return null;
@@ -102,7 +115,7 @@ export default function TransportBar() {
 
         <p className="ml-auto font-mono text-lg tabular-nums">
           <span className="sr-only">Position </span>
-          {formatTime(getPlayheadSec())}
+          <span ref={timecodeRef}>{formatTime(getPlayheadSec())}</span>
           <span className="text-muted"> / {formatTime(durationSec)}</span>
         </p>
       </div>

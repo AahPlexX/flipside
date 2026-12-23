@@ -45,6 +45,22 @@ file manifest. Check items off as they land on `main` with gates green.
 - [x] **R2** — Exact peaks pyramid, timeline math, transport engine
       (play/pause/stop/seek/loop), waveform canvas with selection + zoom,
       transport bar (author: Fable)
+- [x] **R2 corroborating review fixes** (Claude Opus 5.6, 2026-12-23 —
+      approve with changes): seek-to-end pauses at the end; accessible
+      slider tracks the live playhead; timecode via `textContent` at
+      ~10 Hz; Shift+click extends from the farther selection edge;
+      play-selection implemented in transport (halt + pause at the
+      selection end when Loop is off — facilitator decision, see
+      HANDOFF); Space repeat guard; playback start brings the playhead
+      into view; load tests repaired (real failing load, out-of-order
+      superseded load); deep-zoom columns joined; shared rAF loop
+      (`src/lib/frameLoop.ts`, ADR D3); stop wins over a pending play;
+      pointerId-tracked drags; Space shortcut only with a file loaded;
+      duplicate `setView` test removed; shell copy corrected
+- [ ] Council note (recorded, no action): the transport bar uses the
+      shared native `Button`, not the Base UI Toolbar wrappers the R2
+      plan called for — accepted by the facilitator (simpler, parity);
+      revisit if a round needs real toolbar semantics (R4 candidate)
 - [ ] R1 follow-ups:
   - [ ] Store `batch()` — add only if a round demonstrates multi-key
         updates causing visible intermediate renders (trigger condition,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { engineStore, loadFile } from '../engine';
+import { engineStore, loadFile, setSelection } from '../engine';
 import {
   getPlayheadSec,
   pause,
@@ -28,6 +28,8 @@ type FakeAudioContext = {
   state: string;
   sampleRate: number;
   resume: ReturnType<typeof vi.fn>;
+  /** When set, the mocked context resume waits for this promise. */
+  resumeGate: Promise<void> | null;
   createBufferSource: () => FakeSource;
   decodeAudioData: (data: ArrayBuffer) => Promise<AudioBuffer>;
   destination: Record<string, unknown>;
@@ -38,6 +40,7 @@ const context: FakeAudioContext & { sources: FakeSource[] } = {
   state: 'suspended',
   sampleRate: 44100,
   resume: vi.fn(async () => undefined),
+  resumeGate: null,
   sources: [] as FakeSource[],
   createBufferSource() {
     const source: FakeSource = {
@@ -63,6 +66,9 @@ const context: FakeAudioContext & { sources: FakeSource[] } = {
 vi.mock('../context', () => ({
   ensureAudioContext: () => context,
   resumeAudioContext: async () => {
+    if (context.resumeGate) {
+      await context.resumeGate;
+    }
     context.state = 'running';
     return true;
   },
@@ -86,6 +92,7 @@ async function loadTestFile() {
 beforeEach(async () => {
   context.currentTime = 0;
   context.state = 'suspended';
+  context.resumeGate = null;
   context.sources = [];
   await loadTestFile();
 });
@@ -193,6 +200,81 @@ describe('seek', () => {
     seek(2);
     expect(engineStore.getSnapshot('transport').status).toBe('paused');
     expect(engineStore.getSnapshot('transport').positionSec).toBe(2);
+  });
+
+  it('pauses at the end when seeking to the end during playback', async () => {
+    await play();
+    context.currentTime += 1;
+    seek(10);
+    const transport = engineStore.getSnapshot('transport');
+    expect(transport.status).toBe('paused');
+    expect(transport.positionSec).toBe(10);
+    // No new source was started at the end (it would finish instantly and
+    // its natural end would reset the position to 0).
+    expect(context.sources).toHaveLength(1);
+    expect(context.sources[0].stop).toHaveBeenCalled();
+    expect(getPlayheadSec()).toBe(10);
+  });
+
+  it('pauses at the end when seeking past the end during playback', async () => {
+    await play();
+    seek(99);
+    const transport = engineStore.getSnapshot('transport');
+    expect(transport.status).toBe('paused');
+    expect(transport.positionSec).toBe(10);
+  });
+});
+
+describe('play-selection', () => {
+  it('schedules a stop at the selection end and pauses there', async () => {
+    setSelection({ startSec: 2, endSec: 4 });
+    await play();
+    const source = context.sources[0];
+    // Playback started at 0 on a context clock at 0, so the selection end
+    // is scheduled 4 s out.
+    expect(source.stop).toHaveBeenCalledWith(4);
+    source.onended?.();
+    const transport = engineStore.getSnapshot('transport');
+    expect(transport.status).toBe('paused');
+    expect(transport.positionSec).toBe(4);
+  });
+
+  it('does not schedule a selection stop when a loop is armed', async () => {
+    setSelection({ startSec: 2, endSec: 4 });
+    setLoop({ startSec: 2, endSec: 4 });
+    await play();
+    const source = context.sources[0];
+    expect(source.loop).toBe(true);
+    expect(source.stop).not.toHaveBeenCalled();
+  });
+
+  it('does not stop at the selection end when playback starts after it', async () => {
+    setSelection({ startSec: 2, endSec: 4 });
+    seek(5);
+    await play();
+    const source = context.sources[0];
+    expect(source.stop).not.toHaveBeenCalled();
+    context.currentTime += 2;
+    expect(getPlayheadSec()).toBeCloseTo(7);
+    source.onended?.();
+    expect(engineStore.getSnapshot('transport').status).toBe('stopped');
+    expect(engineStore.getSnapshot('transport').positionSec).toBe(0);
+  });
+});
+
+describe('stop versus a pending play', () => {
+  it('stop() while play() waits for the context prevents playback', async () => {
+    const gate: { release: () => void } = { release: () => undefined };
+    context.resumeGate = new Promise<void>((resolve) => {
+      gate.release = resolve;
+    });
+    const pending = play();
+    stop();
+    gate.release();
+    await pending;
+    expect(engineStore.getSnapshot('transport').status).toBe('stopped');
+    expect(engineStore.getSnapshot('transport').positionSec).toBe(0);
+    expect(context.sources).toHaveLength(0);
   });
 });
 

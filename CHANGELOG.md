@@ -9,6 +9,16 @@ change itself (ADR D10). Format follows
 
 ### Changed
 
+- Play-selection (Round 2 review follow-up): with a selection present and
+  no loop armed, playback now halts at the selection end and pauses there,
+  scheduled on the audio clock. The prototype's opt-in "Play selection
+  only" checkbox was not carried over; an armed loop takes precedence.
+  Facilitator decision, recorded in `HANDOFF.md`.
+- The waveform playhead, the accessible slider readout, and the transport
+  timecode are now driven by one shared animation-frame loop
+  (`src/lib/frameLoop.ts`, ADR D3) instead of a private loop in the
+  waveform component; the timecode and slider update imperatively at
+  ~10 Hz and never enter React state.
 - `LoadState` is now a discriminated union (`error` exists only on the
   `'error'` member); `LoadPhase` derived from it (audit follow-up).
 - `LimiterStage` is the literal `{ enabled: true; ceilingDb: -1 }` — a spec
@@ -95,6 +105,35 @@ change itself (ADR D10). Format follows
 
 ### Fixed
 
+- Round 2 corroborating review (Claude Opus 5.6, 2026-12-23 — approve
+  with changes; all High/Medium findings fixed):
+  - Seeking to the end of the file during playback jumped back to 0 and
+    stopped; it now pauses at the end.
+  - The waveform's accessible slider reported the stored anchor during
+    playback, so an assistive-technology seek jumped back toward the
+    anchor; its value and `aria-valuetext` now track the live playhead.
+  - The transport timecode re-rendered the whole bar four times a
+    second; it is now a single span updated via `textContent` (ADR D3).
+  - Shift+click on the waveform could discard the existing selection; it
+    now extends from the selection edge farther from the pointer.
+  - Holding Space on the waveform toggled playback repeatedly; key
+    repeats are ignored.
+  - Starting playback with the playhead off-screen (e.g. after Stop in a
+    zoomed view) now brings the playhead into view.
+  - A Stop pressed while Play was still resuming the audio context no
+    longer loses to the pending play.
+  - Waveform pointer input tracks the pointer that started the drag; a
+    second touch no longer hijacks the selection.
+  - Single-sample waveform columns at deep zoom painted as isolated
+    dots; they are now joined to their neighbours.
+  - The global Space shortcut swallowed the key (blocking page scroll)
+    before any file was loaded; it is now active only with a file open.
+  - Two engine load tests repaired to prove what they claim (a real
+    failing load asserting file/selection/view/buffer preservation; a
+    superseded load resolved out of order via deferred decodes), and a
+    duplicated `setView` test removed.
+  - App shell heading no longer describes the workspace as "under
+    construction"; the copy states what works today.
 - `decodeAudioFile` could throw — leaving the load state stuck on
   `loading` — when the decoder used only the callback form of
   `decodeAudioData` and returned no promise (the legacy WebKit path that

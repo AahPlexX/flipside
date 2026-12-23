@@ -5,9 +5,9 @@ work it describes (see ADR D10 in `docs/ARCHITECTURE.md`). Any agent or provider
 picking up this project should be able to resume from this file, `TODO.md`,
 `CHANGELOG.md`, and `docs/ARCHITECTURE.md` alone.
 
-Last updated: 2026-12-22 (Phase 3 Round 2 landed — exact peaks pyramid,
-timeline, transport, waveform + selection/zoom, transport bar; token push
-route still write-blocked — see below).
+Last updated: 2026-12-23 (Round 2 corroborating-review fixes landed —
+seek-to-end, live slider, textContent timecode, play-selection, shared
+frame loop; token push route still write-blocked — see below).
 
 ## What Flipside is
 
@@ -48,6 +48,42 @@ buffer-identity assertion, strict-mode test typing); no production code
 was changed by the facilitator. Claude and ChatGPT reviews of the R2
 diff are the immediate next step, with fixes as a fast follow-up commit.
 Next round: R3 — A/B engine (author: ChatGPT).
+
+**Round 2 review follow-up (2026-12-23).** A corroborating review of R2
+by Claude Opus 5.6 (Genspark) returned **approve with changes**; no
+architecture invariant was violated. All High and Medium findings were
+fixed in the follow-up commit: seek-to-end during playback pauses at the
+end instead of resetting to 0; the accessible slider tracks the live
+playhead (~10 Hz imperative updates); the timecode is a ref'd span
+written via `textContent` at ~10 Hz (ADR D3); Shift+click extends the
+selection from its farther edge; play-selection is implemented (below);
+Space key repeats are ignored on the waveform; playback start brings an
+off-screen playhead into view; the two load tests were repaired to prove
+what they claim; single-sample waveform columns at deep zoom are joined
+to their neighbours. Cheap lows fixed in the same commit: the global
+Space shortcut is active only with a file loaded, `stop()` wins over a
+pending `play()`, waveform drags track their pointerId, a duplicated
+`setView` test was removed, and the app shell copy no longer calls the
+workspace "under construction".
+
+**Play-selection decision (facilitator).** The round plan listed
+play-selection for `transport.ts` without specifying the prototype's
+opt-in checkbox. The port implements it in the transport,
+unconditionally: with a selection present and Loop off, playback halts
+at the selection end and pauses there (a stop scheduled on the audio
+clock; no timers). An armed loop takes precedence. Play still starts
+from the anchor — a fresh selection drag already anchors at the
+selection start.
+
+**Recorded deviations (council notes).** (1) The round plan called for
+Base UI Toolbar wrappers in `src/components/ui/` for the transport bar;
+the bar uses the shared native `Button` component instead. Facilitator
+keeps the native button: three buttons need no toolbar roving-tabindex
+semantics, and the simpler code achieves parity (D11). Revisit when a
+round genuinely needs toolbar/slider semantics (R4 chain UI is the
+candidate). (2) ADR D3's "one shared rAF loop" is now implemented as
+specified: `src/lib/frameLoop.ts` drives the waveform, slider, and
+timecode; R5 meters/spectrum subscribe to the same loop.
 
 **Round 1 record.** Author: Claude. Reviewers: ChatGPT — approve with
 changes (FileInfo field renames, `LoadState` shape: `error` absent unless
@@ -90,8 +126,10 @@ ADR open-items addendum.
 - Routing: tiny custom hash router for overlay routes only (D5); dark-only
   theme at launch with semantic tokens (D6)
 
-**Current deviation:** `src/components/ui/` does not exist yet, and
-`lucide-react` is imported directly by `src/App.tsx` and
+**Current deviation:** `src/components/ui/` holds the shared native
+`Button` component; the transport bar uses it rather than the Base UI
+Toolbar wrappers the round plan called for (council note in the Round 2
+record above). `lucide-react` is imported directly by `src/App.tsx` and
 `src/features/load/LoadPanel.tsx` (recorded as an audit follow-up in
 `TODO.md`).
 
@@ -123,16 +161,27 @@ verified by decode-back.
   EngineSnapshot), `src/engine/context.ts` (lazy AudioContext singleton),
   `src/engine/decode.ts` (`decodeAudioFile` — never throws, handles both
   promise and callback decoders; `formatFileInfo` lives here),
-  `src/engine/analysis/peaks.ts` (strided min/max peaks, WeakMap cache),
   `src/engine/engine.ts` (`engineStore`, `loadFile` with a Symbol generation
   token so superseded loads are discarded; buffers held as module state
   outside the snapshot)
+- Engine R2: `src/engine/analysis/peaks.ts` (rewritten — exact min/max
+  pyramid with a bounded range-aware LRU view cache),
+  `src/engine/timeline.ts` (selection/zoom/pixel/playhead math),
+  `src/engine/transport.ts` (play, pause, stop, seek, loop, and
+  play-selection on the single AudioContext clock; the live playhead is
+  computed from the anchor, never stored)
 - Engine tests: `src/engine/__tests__/` — store, decode, peaks, engine,
-  types
+  types, timeline, transport
 - UI R1: `src/hooks/useKeyedStore.ts` (`useSyncExternalStore` over one store
   key) and `src/features/load/LoadPanel.tsx` (picker + drag-and-drop,
   window-level drop prevention, file summary / error display), mounted in
   `src/App.tsx`
+- UI R2: `src/features/waveform/` (canvas waveform with selection, zoom,
+  keyboard control, playhead follow; `drawWaveform.ts` + tests),
+  `src/features/transport/TransportBar.tsx` (play/pause, stop, loop,
+  `textContent` timecode), `src/components/ui/Button.tsx` (shared native
+  button), `src/lib/` (`formatTime`, `keyboard`, and `frameLoop.ts` —
+  the shared animation-frame loop of ADR D3, with tests)
 - CI/CD: `.github/workflows/ci.yml` and `.github/workflows/deploy.yml`
   (landed via web upload — the GitHub connector cannot write workflow files),
   `.github/dependabot.yml` (weekly GitHub Actions updates)
@@ -153,10 +202,11 @@ verified by decode-back.
 
 ### Gate status
 
-All gates green locally for the audit commit (2026-12-22):
+All gates green locally for the R2 review-fix commit (2026-12-23):
 `pnpm install --frozen-lockfile` ✅ (lockfile unchanged) · `pnpm lint` ✅
-(0 warnings/errors) · `pnpm typecheck` ✅ · `pnpm test` ✅ (34/34, 5 files:
-store, decode, peaks, engine, types) · `pnpm build` ✅. Base UI spike
+(0 warnings/errors) · `pnpm typecheck` ✅ · `pnpm test` ✅ (119/119,
+10 files: store, decode, peaks, engine, types, timeline, transport,
+formatTime, frameLoop, drawWaveform) · `pnpm build` ✅. Base UI spike
 passed: all 17 required components exist in the pinned `@base-ui/react`
 1.10.0.
 

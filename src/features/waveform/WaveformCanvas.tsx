@@ -22,6 +22,7 @@ import type { FileInfo, ViewRange } from '../../engine/types';
 import { useKeyedStore } from '../../hooks/useKeyedStore';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { formatTime } from '../../lib/formatTime';
+import { subscribeFrame } from '../../lib/frameLoop';
 import { drawWaveform } from './drawWaveform';
 import { readWaveformColors } from './waveformColors';
 
@@ -31,7 +32,12 @@ const DRAG_THRESHOLD_PX = 3;
 /** With reduced motion, the playhead steps four times a second. */
 const REDUCED_MOTION_FRAME_GAP_MS = 250;
 
+/** The accessible slider tracks the live playhead about ten times a second. */
+const SLIDER_UPDATE_GAP_MS = 100;
+
 type Drag = {
+  /** Only this pointer's events belong to the drag. */
+  pointerId: number;
   anchorSec: number;
   startClientX: number;
   moved: boolean;
@@ -130,23 +136,62 @@ export default function WaveformCanvas({ file, view, hintId }: WaveformCanvasPro
 
     const minFrameGapMs = reducedMotion ? REDUCED_MOTION_FRAME_GAP_MS : 0;
     let lastDrawMs = 0;
-    let frame = requestAnimationFrame(function tick(nowMs: number) {
-      frame = requestAnimationFrame(tick);
-      if (nowMs - lastDrawMs < minFrameGapMs) {
-        return;
-      }
-      lastDrawMs = nowMs;
-      draw();
+    let lastSliderMs = 0;
 
-      const playheadSec = getPlayheadSec();
-      const visible = isVisible(playheadSec);
-      if (!visible && playheadWasVisible) {
-        setView(viewIncluding(view, playheadSec, file.durationSec));
+    /* One shared frame loop drives every subscriber (ADR D3). */
+    return subscribeFrame((nowMs) => {
+      if (nowMs - lastDrawMs >= minFrameGapMs) {
+        lastDrawMs = nowMs;
+        draw();
+
+        const playheadSec = getPlayheadSec();
+        const visible = isVisible(playheadSec);
+        if (!visible && playheadWasVisible) {
+          setView(viewIncluding(view, playheadSec, file.durationSec));
+        }
+        playheadWasVisible = visible;
       }
-      playheadWasVisible = visible;
+
+      /* The slider's value and value text track the LIVE playhead, not
+       * the stored anchor: an assistive-technology increment fires
+       * onChange from the input's current value, and a stale anchor
+       * would seek playback back to where it started. Updated
+       * imperatively, about ten times a second (ADR D3). */
+      if (nowMs - lastSliderMs >= SLIDER_UPDATE_GAP_MS) {
+        lastSliderMs = nowMs;
+        const slider = sliderRef.current;
+        if (slider) {
+          const playheadSec = getPlayheadSec();
+          const currentSelectionText = selection
+            ? `Selection ${formatTime(selection.startSec)} to ${formatTime(selection.endSec)}.`
+            : 'No selection.';
+          slider.value = String(playheadSec);
+          slider.setAttribute(
+            'aria-valuetext',
+            `Playhead ${formatTime(playheadSec)} of ${formatTime(durationSec)}. ${currentSelectionText}`,
+          );
+        }
+      }
     });
-    return () => cancelAnimationFrame(frame);
-  }, [file, view, selection, transport, size, reducedMotion]);
+  }, [file, view, selection, transport, size, reducedMotion, durationSec]);
+
+  /* When playback starts, the playhead must be on screen. After Stop it
+   * sits at 0, which can be outside a zoomed view, and the draw loop's
+   * follow logic only turns the page for a playhead it has already seen
+   * visible — so bring it into view here, once, at the transition. */
+  const wasPlayingRef = useRef(false);
+  useEffect(() => {
+    const playing = transport.status === 'playing';
+    const justStarted = playing && !wasPlayingRef.current;
+    wasPlayingRef.current = playing;
+    if (!justStarted) {
+      return;
+    }
+    const playheadSec = getPlayheadSec();
+    if (playheadSec < view.startSec || playheadSec > view.endSec) {
+      setView(viewIncluding(view, playheadSec, durationSec));
+    }
+  }, [transport.status, view, durationSec]);
 
   /* Wheel: Ctrl/Cmd + wheel (and trackpad pinch) zooms at the pointer;
    * a sideways wheel scrolls. A plain vertical wheel is left to the page.
@@ -197,9 +242,24 @@ export default function WaveformCanvas({ file, view, hintId }: WaveformCanvasPro
     sliderRef.current?.focus({ preventScroll: true });
 
     const pointerSec = timeAtPointer(event);
-    const anchorSec = event.shiftKey ? currentAnchorSec() : pointerSec;
+    let anchorSec: number;
+    if (event.shiftKey && selection) {
+      /* Shift extends the existing selection from the edge FARTHER from
+       * the pointer: extending a 2–6 s selection with a click at 8 s
+       * gives 2–8 s, not a fresh 6–8 s selection that discards the rest. */
+      anchorSec =
+        Math.abs(pointerSec - selection.startSec) >=
+        Math.abs(pointerSec - selection.endSec)
+          ? selection.startSec
+          : selection.endSec;
+    } else if (event.shiftKey) {
+      anchorSec = currentAnchorSec();
+    } else {
+      anchorSec = pointerSec;
+    }
     selectionAnchorRef.current = anchorSec;
     dragRef.current = {
+      pointerId: event.pointerId,
       anchorSec,
       startClientX: event.clientX,
       moved: event.shiftKey, // Shift + click extends at once.
@@ -211,7 +271,7 @@ export default function WaveformCanvas({ file, view, hintId }: WaveformCanvasPro
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
     const drag = dragRef.current;
-    if (!drag) {
+    if (!drag || event.pointerId !== drag.pointerId) {
       return;
     }
     const travelPx = Math.abs(event.clientX - drag.startClientX);
@@ -222,9 +282,9 @@ export default function WaveformCanvas({ file, view, hintId }: WaveformCanvasPro
     setSelection(selectionBetween(drag.anchorSec, timeAtPointer(event), durationSec));
   }
 
-  function handlePointerUp() {
+  function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
     const drag = dragRef.current;
-    if (!drag) {
+    if (!drag || event.pointerId !== drag.pointerId) {
       return;
     }
     dragRef.current = null;
@@ -241,8 +301,10 @@ export default function WaveformCanvas({ file, view, hintId }: WaveformCanvasPro
     }
   }
 
-  function handlePointerCancel() {
-    dragRef.current = null;
+  function handlePointerCancel(event: PointerEvent<HTMLCanvasElement>) {
+    if (dragRef.current && event.pointerId === dragRef.current.pointerId) {
+      dragRef.current = null;
+    }
   }
 
   /** Moves the playhead; with `extend`, selects from the fixed end to it. */
@@ -309,7 +371,9 @@ export default function WaveformCanvas({ file, view, hintId }: WaveformCanvasPro
         setView(zoomView(view, ZOOM_STEP, playheadSec, durationSec));
         break;
       case ' ':
-        void togglePlay();
+        if (!event.repeat) {
+          void togglePlay();
+        }
         break;
       case 'a':
       case 'A':

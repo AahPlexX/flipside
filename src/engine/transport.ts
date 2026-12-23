@@ -23,6 +23,12 @@ let activeSource: AudioBufferSourceNode | null = null;
 /** Audio-clock time at which `activeSource` started from the anchor. */
 let startedAtContextSec = 0;
 
+/**
+ * Bumped by every `stop()`. A `play()` that is still waiting for the audio
+ * context to resume when a stop lands must not start playback afterwards.
+ */
+let stopGeneration = 0;
+
 /** Silences and forgets the active source. Safe to call when idle. */
 function releaseSource(): void {
   if (!activeSource) {
@@ -45,6 +51,17 @@ function handleNaturalEnd(): void {
   });
 }
 
+/** Playback reached the end of the selection: pause there. */
+function handleSelectionEnd(endSec: number): void {
+  activeSource?.disconnect();
+  activeSource = null;
+  engineStore.set('transport', {
+    ...engineStore.getSnapshot('transport'),
+    status: 'paused',
+    positionSec: endSec,
+  });
+}
+
 function startSource(
   buffer: AudioBuffer,
   offsetSec: number,
@@ -63,9 +80,31 @@ function startSource(
     source.loopEnd = loop.endSec;
   }
 
+  /* Play-selection: with no loop armed, playback halts at the selection
+   * end and pauses there (the prototype's behaviour). The halt is a stop
+   * scheduled on the audio clock, so no timers are involved. An armed
+   * loop takes precedence — looping the selection is the loop's own job. */
+  const selection = engineStore.getSnapshot('selection');
+  const selectionEndSec =
+    !loop && selection && offsetSec < selection.endSec
+      ? selection.endSec
+      : null;
+
   source.connect(context.destination);
-  source.onended = handleNaturalEnd;
+  source.onended = () => {
+    if (activeSource !== source) {
+      return; // A released or replaced source is not an end of playback.
+    }
+    if (selectionEndSec !== null) {
+      handleSelectionEnd(selectionEndSec);
+    } else {
+      handleNaturalEnd();
+    }
+  };
   source.start(0, offsetSec);
+  if (selectionEndSec !== null) {
+    source.stop(context.currentTime + (selectionEndSec - offsetSec));
+  }
 
   activeSource = source;
   startedAtContextSec = context.currentTime;
@@ -95,8 +134,12 @@ export async function play(): Promise<void> {
   if (!getEditedBuffer()) {
     return;
   }
+  const generationAtCall = stopGeneration;
   if (!(await resumeAudioContext())) {
     return;
+  }
+  if (generationAtCall !== stopGeneration) {
+    return; // A stop landed while the context was resuming: it wins.
   }
 
   /* Read state AFTER the await: a load or another play may have happened. */
@@ -129,6 +172,7 @@ export function pause(): void {
 
 /** Stops and returns the anchor to the start of the file. */
 export function stop(): void {
+  stopGeneration += 1; // Cancels any play() still waiting to start.
   releaseSource();
   engineStore.set('transport', {
     ...engineStore.getSnapshot('transport'),
@@ -146,8 +190,11 @@ export function togglePlay(): Promise<void> {
 }
 
 /**
- * Moves the anchor. The status never changes: seeking while playing keeps
- * playing from the new position, and seeking while idle stays idle.
+ * Moves the anchor. Seeking while playing keeps playing from the new
+ * position, and seeking while idle stays idle — with one exception: a
+ * seek to the very end of the file during playback pauses there. A source
+ * started at the end would finish instantly, and its natural end would
+ * reset the position to 0 instead of landing where the user put it.
  */
 export function seek(targetSec: number): void {
   const buffer = getEditedBuffer();
@@ -156,6 +203,16 @@ export function seek(targetSec: number): void {
   }
   const positionSec = clamp(targetSec, 0, buffer.duration);
   const transport = engineStore.getSnapshot('transport');
+
+  if (transport.status === 'playing' && positionSec >= buffer.duration) {
+    releaseSource();
+    engineStore.set('transport', {
+      ...transport,
+      status: 'paused',
+      positionSec,
+    });
+    return;
+  }
 
   if (transport.status === 'playing') {
     releaseSource();

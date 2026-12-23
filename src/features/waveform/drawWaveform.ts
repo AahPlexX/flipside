@@ -52,8 +52,24 @@ export function drawWaveform(
 
   context.fillStyle = colors.wave;
   for (let x = 0; x < scene.columns.min.length; x++) {
-    const top = middle - clamp(scene.columns.max[x], -1, 1) * middle;
-    const bottom = middle - clamp(scene.columns.min[x], -1, 1) * middle;
+    let hi = clamp(scene.columns.max[x], -1, 1);
+    let lo = clamp(scene.columns.min[x], -1, 1);
+    if (lo === hi) {
+      /* At deep zoom a column can hold a single sample, so its min
+       * equals its max and it would paint as an isolated dot, breaking
+       * the waveform into specks. Join the point to its neighbours:
+       * widen it to the range the waveform passes through beside it. */
+      if (x > 0) {
+        hi = Math.max(hi, clamp(scene.columns.max[x - 1], -1, 1));
+        lo = Math.min(lo, clamp(scene.columns.min[x - 1], -1, 1));
+      }
+      if (x + 1 < scene.columns.min.length) {
+        hi = Math.max(hi, clamp(scene.columns.max[x + 1], -1, 1));
+        lo = Math.min(lo, clamp(scene.columns.min[x + 1], -1, 1));
+      }
+    }
+    const top = middle - hi * middle;
+    const bottom = middle - lo * middle;
     context.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
 

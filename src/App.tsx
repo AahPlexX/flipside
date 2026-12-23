@@ -48,13 +48,14 @@ export default function App() {
             id="workspace-heading"
             className="mt-3 max-w-2xl text-3xl font-black tracking-tight sm:text-5xl"
           >
-            Editor workspace under construction
+            Editor workspace
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-muted sm:text-lg">
-            Loading, the waveform, selection, zoom, and playback work today. The
-            Edited / Original comparison, processing chain, buffer edits, and
-            export tools are being ported into this workspace in the
-            implementation rounds that follow.
+            Loading, the waveform, selection, zoom, and playback — including
+            loop and play-selection — work today. The Edited / Original
+            comparison, processing chain, buffer edits, and export tools are
+            being ported into this workspace in the implementation rounds
+            that follow.
           </p>
 
           <fieldset
